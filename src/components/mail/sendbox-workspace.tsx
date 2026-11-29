@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { QueryKey } from '@tanstack/react-query'
-import { ArrowLeftIcon, Code2Icon, RefreshCwIcon, SearchIcon, SendIcon, Trash2Icon } from 'lucide-react'
+import { ArrowLeftIcon, CircleAlertIcon, Code2Icon, RefreshCwIcon, SearchIcon, SendIcon, Trash2Icon } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
@@ -9,24 +9,27 @@ import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Toggle } from '@/components/ui/toggle'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { DataPagination } from '@/components/common/data-pagination'
 import { EmptyState } from '@/components/common/empty-state'
 import { confirm } from '@/components/common/confirm'
 import { useIsMobile } from '@/hooks/use-mobile'
-import { usePagedQuery } from '@/hooks/use-paged-query'
+import { useInfiniteList } from '@/hooks/use-infinite-list'
+import { useListScroll } from '@/hooks/use-list-scroll'
 import type { ListResponse } from '@/lib/api'
 import { errorMessage, formatDateTime, formatShortDate } from '@/lib/format'
 import { parseSentMail, type ParsedSentMail, type RawSentMail } from '@/lib/sendbox'
 import { blockRemoteContent } from '@/lib/remote-content-policy'
 import { cn } from '@/lib/utils'
 import { usePrefs } from '@/store/prefs'
+import { InfiniteListEnd, LoadedCount } from './infinite-list'
 import { MailHtml, READER_MAIL_FRAME } from './mail-html'
 import { ThreePane } from './three-pane'
 import { defineMessages, useT } from '@/i18n'
 
 const messages = defineMessages({
   zh: {
-    searchPlaceholder: '搜索当前页',
+    searchPlaceholder: '搜索已加载的邮件',
+    loadFailed: '发件箱加载失败',
+    retry: '重试',
     emptyTitle: '发件箱是空的',
     emptyDesc: '发送的邮件会显示在这里',
     noMatch: '没有匹配的邮件',
@@ -39,7 +42,9 @@ const messages = defineMessages({
     deleteConfirm: '确定删除这封已发送邮件吗？',
   },
   en: {
-    searchPlaceholder: 'Search this page',
+    searchPlaceholder: 'Search loaded mails',
+    loadFailed: 'Could not load sent mails',
+    retry: 'Retry',
     emptyTitle: 'No sent mail',
     emptyDesc: 'Mails you send will show up here',
     noMatch: 'No matching mails',
@@ -136,18 +141,19 @@ function SentReader({
 export function SendboxWorkspace({ queryKey, fetchMails, deleteMail, showSender, listHeader }: SendboxWorkspaceProps) {
   const t = useT(messages)
   const isMobile = useIsMobile()
-  const paged = usePagedQuery<RawSentMail, ParsedSentMail>({
+  const mails = useInfiniteList<RawSentMail, ParsedSentMail>({
     queryKey,
     fetchPage: fetchMails,
     transform: (rows) => rows.map(parseSentMail),
   })
+  const scroll = useListScroll(JSON.stringify(queryKey))
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [keyword, setKeyword] = useState('')
-  const filtered = useMemo(() => {
-    const kw = keyword.trim().toLowerCase()
-    if (!kw) return paged.items
-    return paged.items.filter((m) => [m.subject, m.toMail, m.content].some((f) => (f || '').toLowerCase().includes(kw)))
-  }, [paged.items, keyword])
+  const kw = keyword.trim().toLowerCase()
+  const filtered = useMemo(
+    () => (kw ? mails.items.filter((m) => [m.subject, m.toMail, m.content].some((f) => (f || '').toLowerCase().includes(kw))) : mails.items),
+    [mails.items, kw],
+  )
   // nothing is opened until the user picks a mail (same as the inbox)
   const selected = filtered.find((m) => m.id === selectedId) || null
 
@@ -159,12 +165,17 @@ export function SendboxWorkspace({ queryKey, fetchMails, deleteMail, showSender,
             await deleteMail(selected.id)
             toast.success(t('deleted'))
             setSelectedId(null)
-            await paged.refetch()
+            mails.removeItems([selected.id])
           } catch (error) {
             toast.error(errorMessage(error))
           }
         }
       : undefined
+
+  const refresh = async () => {
+    scroll.toTop()
+    await mails.reload()
+  }
 
   const list = (
     <div className="flex h-full min-h-0 flex-col">
@@ -178,57 +189,63 @@ export function SendboxWorkspace({ queryKey, fetchMails, deleteMail, showSender,
         <Button
           variant="ghost"
           size="icon-sm"
-          onClick={() => (paged.page === 1 ? paged.refetch() : paged.setPage(1))}
+          className="max-md:size-9"
+          onClick={refresh}
           aria-label={t('refresh')}
         >
-          <RefreshCwIcon className={cn(paged.isFetching && 'animate-spin')} />
+          <RefreshCwIcon className={cn(mails.isRefreshing && 'animate-spin')} />
         </Button>
       </div>
       {listHeader && <div className="shrink-0 border-b p-2">{listHeader}</div>}
-      <ScrollArea className="min-h-0 flex-1">
-        {paged.isLoading ? (
+      <ScrollArea viewportRef={scroll.viewportRef} className="min-h-0 flex-1">
+        {mails.isLoading ? (
           Array.from({ length: 6 }).map((_, i) => (
             <div key={i} className="grid gap-2 border-b px-4 py-3">
               <Skeleton className="h-3.5 w-1/2" />
               <Skeleton className="h-3.5 w-4/5" />
             </div>
           ))
-        ) : filtered.length === 0 ? (
-          <EmptyState
-            className="py-16"
-            icon={<SendIcon />}
-            title={keyword ? t('noMatch') : t('emptyTitle')}
-            description={keyword ? undefined : t('emptyDesc')}
-          />
+        ) : mails.error && mails.items.length === 0 ? (
+          <EmptyState className="py-16" icon={<CircleAlertIcon />} title={t('loadFailed')} description={errorMessage(mails.error)}>
+            <Button variant="outline" onClick={refresh}>
+              <RefreshCwIcon />
+              {t('retry')}
+            </Button>
+          </EmptyState>
         ) : (
-          filtered.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              onClick={() => setSelectedId(m.id)}
-              data-selected={m.id === selectedId || undefined}
-              className="relative grid w-full gap-0.5 border-b px-4 py-3 text-left transition-colors hover:bg-accent/60 data-[selected]:bg-primary/8 data-[selected]:before:absolute data-[selected]:before:inset-y-0 data-[selected]:before:left-0 data-[selected]:before:w-0.5 data-[selected]:before:bg-primary"
-            >
-              <div className="flex items-baseline gap-2">
-                <span className="min-w-0 flex-1 truncate text-sm font-medium">
-                  {t('to')}: {m.toMail}
-                </span>
-                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{formatShortDate(m.created_at)}</span>
-              </div>
-              {showSender && <span className="truncate text-xs text-muted-foreground">{m.address}</span>}
-              <span className="truncate text-sm text-foreground/80">{m.subject || t('noSubject')}</span>
-            </button>
-          ))
+          <>
+            {filtered.length === 0 ? (
+              <EmptyState
+                className="py-16"
+                icon={<SendIcon />}
+                title={keyword ? t('noMatch') : t('emptyTitle')}
+                description={keyword ? undefined : t('emptyDesc')}
+              />
+            ) : (
+              filtered.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setSelectedId(m.id)}
+                  data-selected={m.id === selectedId || undefined}
+                  className="relative grid w-full gap-0.5 border-b px-4 py-3 text-left transition-colors hover:bg-accent/60 data-[selected]:bg-primary/8 data-[selected]:before:absolute data-[selected]:before:inset-y-0 data-[selected]:before:left-0 data-[selected]:before:w-0.5 data-[selected]:before:bg-primary"
+                >
+                  <div className="flex items-baseline gap-2">
+                    <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                      {t('to')}: {m.toMail}
+                    </span>
+                    <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{formatShortDate(m.created_at)}</span>
+                  </div>
+                  {showSender && <span className="truncate text-xs text-muted-foreground">{m.address}</span>}
+                  <span className="truncate text-sm text-foreground/80">{m.subject || t('noSubject')}</span>
+                </button>
+              ))
+            )}
+            <InfiniteListEnd list={mails} root={scroll.viewport} auto={!kw} searching={!!kw} />
+          </>
         )}
       </ScrollArea>
-      <DataPagination
-        compact
-        className="h-11 shrink-0 border-t px-3"
-        page={paged.page}
-        pageSize={paged.pageSize}
-        total={paged.total}
-        onPageChange={paged.setPage}
-      />
+      <LoadedCount loaded={mails.items.length} total={mails.total} />
     </div>
   )
 

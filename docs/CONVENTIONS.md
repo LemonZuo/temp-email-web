@@ -18,7 +18,7 @@ src/
   lib/            api client, parsing, formatting, helpers
   store/          zustand stores (app settings, auth tokens, prefs, compose draft)
   i18n/           useT / defineMessages, common strings
-  hooks/          usePagedQuery, useIsMobile
+  hooks/          usePagedQuery, useInfiniteList, useListScroll, useIsMobile
   components/
     ui/           shadcn components (do not edit)
     common/       Page, Section, confirm, CopyButton, DataPagination, Turnstile ...
@@ -102,6 +102,12 @@ const paged = usePagedQuery<Row>({
 <DataPagination page={paged.page} pageSize={paged.pageSize} total={paged.total}
   onPageChange={paged.setPage} onPageSizeChange={paged.setPageSize} />
 ```
+
+Admin tables page. **Mail lists scroll instead** (`MailWorkspace` / `SendboxWorkspace` use `useInfiniteList` from
+`@/hooks/use-infinite-list` with `InfiniteListEnd` / `LoadedCount` / `NewMailsPill` from `@/components/mail/infinite-list`):
+rows are newest first (`id desc`), duplicates from shifted offsets are dropped by id, local deletes go through
+`removeItems` (so the next offset moves back), and new mails come from `peek()` + `merge()` (one request) instead of
+refetching every loaded page.
 
 ## Global state
 

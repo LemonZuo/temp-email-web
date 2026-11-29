@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react'
 import type { QueryKey } from '@tanstack/react-query'
 import {
   CheckSquareIcon,
+  CircleAlertIcon,
   DownloadIcon,
   InboxIcon,
   ListChecksIcon,
@@ -27,16 +28,17 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/in
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { DataPagination } from '@/components/common/data-pagination'
 import { EmptyState } from '@/components/common/empty-state'
 import { confirm } from '@/components/common/confirm'
 import { useIsMobile } from '@/hooks/use-mobile'
-import { usePagedQuery } from '@/hooks/use-paged-query'
+import { useInfiniteList } from '@/hooks/use-infinite-list'
+import { useListScroll } from '@/hooks/use-list-scroll'
 import type { ListResponse } from '@/lib/api'
 import { errorMessage } from '@/lib/format'
 import { parseMails, type MailAttachment, type ParsedMail, type RawMail } from '@/lib/mail-parser'
 import { cn } from '@/lib/utils'
 import { usePrefs } from '@/store/prefs'
+import { InfiniteListEnd, LoadedCount, NewMailsPill } from './infinite-list'
 import { MailListItem } from './mail-list'
 import { MailReader } from './mail-reader'
 import { ThreePane } from './three-pane'
@@ -44,7 +46,9 @@ import { defineMessages, useT } from '@/i18n'
 
 const messages = defineMessages({
   zh: {
-    searchPlaceholder: '搜索当前页邮件',
+    searchPlaceholder: '搜索已加载的邮件',
+    loadFailed: '邮件加载失败',
+    retry: '重试',
     emptyTitle: '收件箱是空的',
     emptyDesc: '新邮件到达后会显示在这里',
     noMatch: '没有匹配的邮件',
@@ -67,7 +71,9 @@ const messages = defineMessages({
     forward: '转发',
   },
   en: {
-    searchPlaceholder: 'Search this page',
+    searchPlaceholder: 'Search loaded mails',
+    loadFailed: 'Could not load mails',
+    retry: 'Retry',
     emptyTitle: 'Your inbox is empty',
     emptyDesc: 'New mails will show up here',
     noMatch: 'No matching mails',
@@ -112,7 +118,10 @@ export type MailWorkspaceProps = {
   autoOpenFirst?: boolean
 }
 
-/** Inbox-style list + reader for any endpoint returning raw mails. */
+const matches = (m: ParsedMail, kw: string) =>
+  [m.subject, m.text, m.message, m.sender].some((f) => (f || '').toLowerCase().includes(kw))
+
+/** Inbox-style list + reader for any endpoint returning raw mails. Older mails load as the list scrolls. */
 export function MailWorkspace({
   queryKey,
   fetchMails,
@@ -130,29 +139,28 @@ export function MailWorkspace({
   const t = useT(messages)
   const isMobile = useIsMobile()
   const { autoRefresh, autoRefreshInterval } = usePrefs()
-  const paged = usePagedQuery<RawMail, ParsedMail>({ queryKey, fetchPage: fetchMails, transform: parseMails })
-  const { items, page, setPage, refetch, isFetching } = paged
+  const mails = useInfiniteList<RawMail, ParsedMail>({ queryKey, fetchPage: fetchMails, transform: parseMails })
+  const { items } = mails
+  const listKey = JSON.stringify(queryKey)
+  const scroll = useListScroll(listKey)
 
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [keyword, setKeyword] = useState('')
   const [selectMode, setSelectMode] = useState(false)
   const [checked, setChecked] = useState<Set<number>>(new Set())
-  /** Local read-status overrides until the next refetch reflects them */
-  const [readOverride, setReadOverride] = useState<Record<number, number>>({})
   const [countdown, setCountdown] = useState(autoRefreshInterval)
+  /** Mails that arrived while the list was scrolled down (shown as a pill instead of shifting the list) */
+  const [newCount, setNewCount] = useState(0)
+  const [countKey, setCountKey] = useState(listKey)
+  if (countKey !== listKey) {
+    setCountKey(listKey)
+    setNewCount(0)
+  }
 
-  const filtered = useMemo(() => {
-    const kw = keyword.trim().toLowerCase()
-    if (!kw) return items
-    return items.filter((m) =>
-      [m.subject, m.text, m.message, m.sender].some((f) => (f || '').toLowerCase().includes(kw)),
-    )
-  }, [items, keyword])
+  const kw = keyword.trim().toLowerCase()
+  const filtered = useMemo(() => (kw ? items.filter((m) => matches(m, kw)) : items), [items, kw])
 
-  const isUnread = useCallback(
-    (m: ParsedMail) => !!markRead && (readOverride[m.id] ?? m.is_unread) === 1,
-    [markRead, readOverride],
-  )
+  const isUnread = useCallback((m: ParsedMail) => !!markRead && m.is_unread === 1, [markRead])
 
   const selected = filtered.find((m) => m.id === selectedId) || items.find((m) => m.id === selectedId) || null
 
@@ -164,32 +172,65 @@ export function MailWorkspace({
     setSelectedId(autoOpenId)
   }
 
-  useEffect(() => setReadOverride({}), [items])
+  /** Refresh button: newest page only, back to the top */
+  const refresh = async () => {
+    setNewCount(0)
+    scroll.toTop()
+    await mails.reload()
+  }
 
-  // Auto refresh: countdown, then jump to first page and refetch
+  /** New-mails pill: put the new mails on top of what is loaded and scroll up to them */
+  const showNew = async () => {
+    try {
+      mails.merge(await mails.peek())
+      setNewCount(0)
+      scroll.toTop()
+    } catch (error) {
+      toast.error(errorMessage(error))
+    }
+  }
+
+  // Auto refresh only looks for new mails: they go straight in at the top, or wait behind a pill when scrolled down
+  const checkNew = useEffectEvent(async () => {
+    try {
+      const head = await mails.peek()
+      if (scroll.atTop()) {
+        mails.merge(head)
+        setNewCount(0)
+      } else setNewCount(head.fresh)
+    } catch {
+      // quiet: the next tick tries again
+    }
+  })
+  const timerKey = `${autoRefresh}:${autoRefreshInterval}`
+  const [countdownKey, setCountdownKey] = useState(timerKey)
+  if (countdownKey !== timerKey) {
+    setCountdownKey(timerKey)
+    setCountdown(autoRefreshInterval)
+  }
   useEffect(() => {
     if (!autoRefresh) return
-    setCountdown(autoRefreshInterval)
+    let left = autoRefreshInterval
     const timer = setInterval(() => {
-      setCountdown((c) => {
-        if (c > 1) return c - 1
-        if (page !== 1) setPage(1)
-        else void refetch()
-        return autoRefreshInterval
-      })
+      left -= 1
+      if (left <= 0) {
+        left = autoRefreshInterval
+        void checkNew()
+      }
+      setCountdown(left)
     }, 1000)
     return () => clearInterval(timer)
-  }, [autoRefresh, autoRefreshInterval, page, setPage, refetch])
+  }, [autoRefresh, autoRefreshInterval])
 
   const setRead = async (mail: ParsedMail, unread: boolean, notify = false) => {
     if (!markRead) return
-    const previous = readOverride[mail.id] ?? mail.is_unread
-    setReadOverride((o) => ({ ...o, [mail.id]: unread ? 1 : 0 }))
+    const previous = mail.is_unread ?? 0
+    mails.updateItem(mail.id, { is_unread: unread ? 1 : 0 })
     try {
       await markRead(mail.id, unread)
       if (notify) toast.success(unread ? t('markedUnread') : t('markedRead'))
     } catch (error) {
-      setReadOverride((o) => ({ ...o, [mail.id]: previous ?? 0 }))
+      mails.updateItem(mail.id, { is_unread: previous })
       if (notify) toast.error(errorMessage(error))
     }
   }
@@ -218,7 +259,18 @@ export function MailWorkspace({
 
   const selectedIndex = selected ? filtered.findIndex((m) => m.id === selected.id) : -1
   const goPrev = selectedIndex > 0 ? () => openMail(filtered[selectedIndex - 1]) : undefined
-  const goNext = selectedIndex >= 0 && selectedIndex < filtered.length - 1 ? () => openMail(filtered[selectedIndex + 1]) : undefined
+  const goNext =
+    selectedIndex >= 0 && selectedIndex < filtered.length - 1
+      ? () => openMail(filtered[selectedIndex + 1])
+      : selected && selectedIndex === filtered.length - 1 && mails.hasMore
+        ? // last loaded mail: load the next page and keep reading
+          async () => {
+            const loaded = await mails.loadMore()
+            const visible = kw ? loaded.filter((m) => matches(m, kw)) : loaded
+            const next = visible[visible.findIndex((m) => m.id === selected.id) + 1]
+            if (next) openMail(next)
+          }
+        : undefined
 
   const handleDelete = deleteMail
     ? async () => {
@@ -226,8 +278,8 @@ export function MailWorkspace({
         try {
           await deleteMail(selected.id)
           toast.success(t('deleted', { n: 1 }))
-          setSelectedId(goNext ? filtered[selectedIndex + 1].id : null)
-          await refetch()
+          setSelectedId(filtered[selectedIndex + 1]?.id ?? null)
+          mails.removeItems([selected.id])
         } catch (error) {
           toast.error(errorMessage(error))
         }
@@ -240,28 +292,28 @@ export function MailWorkspace({
     if (ids.length === 0) return toast.error(t('pleaseSelect'))
     if (!(await confirm({ title: t('deleteSelectedConfirm', { n: ids.length }), description: t('irreversible'), destructive: true, confirmText: t('delete') }))) return
     const toastId = toast.loading(t('deleting', { done: 0, total: ids.length }))
-    let done = 0
+    const done: number[] = []
     try {
       for (const id of ids) {
         await deleteMail(id)
-        done++
-        toast.loading(t('deleting', { done, total: ids.length }), { id: toastId })
+        done.push(id)
+        toast.loading(t('deleting', { done: done.length, total: ids.length }), { id: toastId })
       }
-      toast.success(t('deleted', { n: done }), { id: toastId })
+      toast.success(t('deleted', { n: done.length }), { id: toastId })
     } catch (error) {
       toast.error(errorMessage(error), { id: toastId })
     } finally {
       exitSelectMode()
-      await refetch()
+      mails.removeItems(done)
     }
   }
 
   const bulkDownload = async () => {
-    const mails = items.filter((m) => checked.has(m.id))
-    if (mails.length === 0) return toast.error(t('pleaseSelect'))
+    const picked = items.filter((m) => checked.has(m.id))
+    if (picked.length === 0) return toast.error(t('pleaseSelect'))
     const { default: JSZip } = await import('jszip')
     const zip = new JSZip()
-    for (const m of mails) {
+    for (const m of picked) {
       const name = `${m.id}-${(m.subject || 'mail').replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 60)}.eml`
       zip.file(name, m.raw || '')
     }
@@ -321,8 +373,8 @@ export function MailWorkspace({
             </InputGroup>
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon-sm" className="max-md:size-9" onClick={() => (page === 1 ? refetch() : setPage(1))} aria-label={t('refresh')}>
-                  <RefreshCwIcon className={cn(isFetching && 'animate-spin')} />
+                <Button variant="ghost" size="icon-sm" className="max-md:size-9" onClick={refresh} aria-label={t('refresh')}>
+                  <RefreshCwIcon className={cn(mails.isRefreshing && 'animate-spin')} />
                 </Button>
               </TooltipTrigger>
               <TooltipContent>{autoRefresh ? t('autoRefreshIn', { n: countdown }) : t('refresh')}</TooltipContent>
@@ -354,51 +406,59 @@ export function MailWorkspace({
         )}
       </div>
       {listHeader && <div className="shrink-0 border-b p-2">{listHeader}</div>}
-      <ScrollArea className="min-h-0 flex-1">
-        {paged.isLoading ? (
-          <div className="grid gap-px">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="flex gap-3 border-b px-3 py-3">
-                <Skeleton className="size-9 rounded-full" />
-                <div className="grid flex-1 gap-2">
-                  <Skeleton className="h-3.5 w-1/2" />
-                  <Skeleton className="h-3.5 w-4/5" />
-                  <Skeleton className="h-3 w-full" />
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <NewMailsPill count={newCount} onClick={showNew} />
+        <ScrollArea viewportRef={scroll.viewportRef} className="min-h-0 flex-1">
+          {mails.isLoading ? (
+            <div className="grid gap-px">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <div key={i} className="flex gap-3 border-b px-3 py-3">
+                  <Skeleton className="size-9 rounded-full" />
+                  <div className="grid flex-1 gap-2">
+                    <Skeleton className="h-3.5 w-1/2" />
+                    <Skeleton className="h-3.5 w-4/5" />
+                    <Skeleton className="h-3 w-full" />
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
-        ) : filtered.length === 0 ? (
-          <EmptyState
-            className="py-16"
-            icon={<InboxIcon />}
-            title={keyword ? t('noMatch') : emptyTitle || t('emptyTitle')}
-            description={keyword ? undefined : emptyDescription || t('emptyDesc')}
-          />
-        ) : (
-          filtered.map((mail) => (
-            <MailListItem
-              key={mail.id}
-              mail={mail}
-              selected={!selectMode && mail.id === selectedId}
-              unread={isUnread(mail)}
-              showRecipient={showRecipient}
-              selectable={selectMode}
-              checked={checked.has(mail.id)}
-              onCheckedChange={(v) => toggleChecked(mail.id, v)}
-              onClick={() => openMail(mail)}
-            />
-          ))
-        )}
-      </ScrollArea>
-      <DataPagination
-        compact
-        className="h-11 shrink-0 border-t px-3"
-        page={page}
-        pageSize={paged.pageSize}
-        total={paged.total}
-        onPageChange={setPage}
-      />
+              ))}
+            </div>
+          ) : mails.error && items.length === 0 ? (
+            <EmptyState className="py-16" icon={<CircleAlertIcon />} title={t('loadFailed')} description={errorMessage(mails.error)}>
+              <Button variant="outline" onClick={refresh}>
+                <RefreshCwIcon />
+                {t('retry')}
+              </Button>
+            </EmptyState>
+          ) : (
+            <>
+              {filtered.length === 0 ? (
+                <EmptyState
+                  className="py-16"
+                  icon={<InboxIcon />}
+                  title={keyword ? t('noMatch') : emptyTitle || t('emptyTitle')}
+                  description={keyword ? undefined : emptyDescription || t('emptyDesc')}
+                />
+              ) : (
+                filtered.map((mail) => (
+                  <MailListItem
+                    key={mail.id}
+                    mail={mail}
+                    selected={!selectMode && mail.id === selectedId}
+                    unread={isUnread(mail)}
+                    showRecipient={showRecipient}
+                    selectable={selectMode}
+                    checked={checked.has(mail.id)}
+                    onCheckedChange={(v) => toggleChecked(mail.id, v)}
+                    onClick={() => openMail(mail)}
+                  />
+                ))
+              )}
+              <InfiniteListEnd list={mails} root={scroll.viewport} auto={!kw} searching={!!kw} />
+            </>
+          )}
+        </ScrollArea>
+      </div>
+      <LoadedCount loaded={items.length} total={mails.total} />
     </div>
   )
 
