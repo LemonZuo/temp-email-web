@@ -31,6 +31,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { AddressCredentialDialog } from '@/components/common/address-credential-dialog'
 import { confirm } from '@/components/common/confirm'
 import { CopyButton } from '@/components/common/copy-button'
+import { AddressText } from '@/components/common/address-text'
 import { DataPagination } from '@/components/common/data-pagination'
 import { EmptyState } from '@/components/common/empty-state'
 import { Page, PageHeader } from '@/components/common/page'
@@ -336,9 +337,7 @@ export default function AddressesPage() {
                     <TableRow key={row.id} className={cn(isCurrent && 'bg-primary/5')}>
                       <TableCell className="pl-4">
                         <div className="flex items-center gap-1">
-                          <span className="max-w-[10.5rem] truncate font-mono text-sm font-medium sm:max-w-80" title={row.name}>
-                            {row.name}
-                          </span>
+                          <AddressText value={row.name} className="min-w-0 font-mono text-sm font-medium sm:max-w-80" />
                           <CopyButton value={row.name} size="icon-xs" />
                           {isCurrent && (
                             <Badge variant="outline" className="shrink-0 border-primary/40 text-primary">

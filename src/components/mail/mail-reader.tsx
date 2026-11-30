@@ -31,6 +31,7 @@ import { Separator } from '@/components/ui/separator'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { confirm } from '@/components/common/confirm'
 import { CopyButton } from '@/components/common/copy-button'
+import { AddressText } from '@/components/common/address-text'
 import { blockRemoteContent } from '@/lib/remote-content-policy'
 import { downloadEml, getAiExtract, type MailAttachment, type ParsedMail } from '@/lib/mail-parser'
 import { formatDateTime } from '@/lib/format'
@@ -308,11 +309,11 @@ export function MailReader({
             <div className="min-w-0 flex-1 text-sm">
               <div className="flex flex-wrap items-baseline gap-x-2">
                 <span className="font-semibold">{mail.senderName || mail.senderAddress}</span>
-                {mail.senderName && <span className="truncate text-muted-foreground">&lt;{mail.senderAddress}&gt;</span>}
+                {mail.senderName && <AddressText value={`<${mail.senderAddress}>`} className="min-w-0 text-muted-foreground" />}
               </div>
               {showRecipient && mail.address && (
-                <div className="truncate text-muted-foreground">
-                  {t('to')}: {mail.address}
+                <div className="text-muted-foreground">
+                  {t('to')}: <AddressText value={mail.address} />
                 </div>
               )}
             </div>

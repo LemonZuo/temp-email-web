@@ -11,7 +11,8 @@ import { Toggle } from '@/components/ui/toggle'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { EmptyState } from '@/components/common/empty-state'
 import { confirm } from '@/components/common/confirm'
-import { useIsMobile } from '@/hooks/use-mobile'
+import { useHistorySelection } from '@/hooks/use-history-selection'
+import { usePaneMode } from '@/hooks/use-pane-mode'
 import { useInfiniteList } from '@/hooks/use-infinite-list'
 import { useListScroll } from '@/hooks/use-list-scroll'
 import type { ListResponse } from '@/lib/api'
@@ -140,14 +141,14 @@ function SentReader({
 /** List + reader for sent mails (sendbox). */
 export function SendboxWorkspace({ queryKey, fetchMails, deleteMail, showSender, listHeader }: SendboxWorkspaceProps) {
   const t = useT(messages)
-  const isMobile = useIsMobile()
+  const pane = usePaneMode()
   const mails = useInfiniteList<RawSentMail, ParsedSentMail>({
     queryKey,
     fetchPage: fetchMails,
     transform: (rows) => rows.map(parseSentMail),
   })
   const scroll = useListScroll(JSON.stringify(queryKey))
-  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const [selectedId, setSelectedId] = useHistorySelection(pane.single)
   const [keyword, setKeyword] = useState('')
   const kw = keyword.trim().toLowerCase()
   const filtered = useMemo(
@@ -254,12 +255,12 @@ export function SendboxWorkspace({ queryKey, fetchMails, deleteMail, showSender,
       key={selected.id}
       mail={selected}
       showSender={showSender}
-      onBack={isMobile ? () => setSelectedId(null) : undefined}
+      onBack={pane.single ? () => setSelectedId(null) : undefined}
       onDelete={onDelete}
     />
   ) : (
     <EmptyState className="h-full" icon={<SendIcon />} title={t('selectMail')} description={t('selectMailDesc')} />
   )
 
-  return <ThreePane list={list} reader={reader} hasSelection={!!selected} />
+  return <ThreePane list={list} reader={reader} hasSelection={!!selected} {...pane} />
 }

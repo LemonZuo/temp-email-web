@@ -11,6 +11,7 @@ import { Page, PageHeader, Section } from '@/components/common/page'
 import { PasswordInput } from '@/components/common/password-input'
 import { confirm } from '@/components/common/confirm'
 import { CopyButton } from '@/components/common/copy-button'
+import { AddressText } from '@/components/common/address-text'
 import { api } from '@/lib/api'
 import { hashPassword } from '@/lib/crypto'
 import { errorMessage } from '@/lib/format'
@@ -217,7 +218,7 @@ export default function AddressSettingsPage() {
           <div className="min-w-0">
             <div className="text-xs text-muted-foreground">{t('account')}</div>
             <div className="flex items-center gap-1">
-              <span className="truncate font-mono text-lg font-semibold">{address}</span>
+              <AddressText value={address} className="min-w-0 font-mono text-lg font-semibold" />
               <CopyButton value={address} />
             </div>
           </div>

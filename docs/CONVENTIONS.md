@@ -18,10 +18,10 @@ src/
   lib/            api client, parsing, formatting, helpers
   store/          zustand stores (app settings, auth tokens, prefs, compose draft)
   i18n/           useT / defineMessages, common strings
-  hooks/          usePagedQuery, useInfiniteList, useListScroll, useIsMobile
+  hooks/          usePagedQuery, useInfiniteList, useListScroll, usePaneMode, useHistorySelection, useIsMobile
   components/
     ui/           shadcn components (do not edit)
-    common/       Page, Section, confirm, CopyButton, DataPagination, Turnstile ...
+    common/       Page, Section, confirm, CopyButton, AddressText, DataPagination, Turnstile ...
     layout/       AppShell, sidebar, header controls
     mail/         MailWorkspace, SendboxWorkspace, MailReader, MailHtml ...
     compose/      ComposeForm, RichEditor

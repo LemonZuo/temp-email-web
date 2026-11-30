@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { EmptyState } from '@/components/common/empty-state'
 import { ComposeForm } from '@/components/compose/compose-form'
+import { AddressText } from '@/components/common/address-text'
 import { api, loadAddressSettings } from '@/lib/api'
 import { errorMessage } from '@/lib/format'
 import { sanitizeHtml } from '@/lib/sanitize'
@@ -82,7 +83,7 @@ export default function ComposePage() {
       fromSlot={
         <div className="flex min-w-0 flex-1 items-center gap-2 py-2">
           {/* phones: wrap the address instead of cutting it, and show the balance as a bare number */}
-          <span className="min-w-0 font-mono text-sm font-medium break-all sm:truncate">{address}</span>
+          <AddressText value={address} className="min-w-0 font-mono text-sm font-medium" />
           <Badge variant="secondary" className="shrink-0 gap-1" title={t('balance', { n: send_balance })}>
             <CoinsIcon className="size-3" />
             <span className="sm:hidden">{send_balance}</span>

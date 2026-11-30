@@ -19,6 +19,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { SidebarGroup, SidebarMenu, SidebarMenuItem, useSidebar } from '@/components/ui/sidebar'
 import { CopyButton } from '@/components/common/copy-button'
 import { SenderAvatar } from '@/components/mail/mail-list'
+import { AddressText } from '@/components/common/address-text'
 import { api, type ListResponse } from '@/lib/api'
 import { decodeAddressToken, isPasswordLoginToken } from '@/lib/address-token'
 import { errorMessage } from '@/lib/format'
@@ -192,7 +193,7 @@ export function AddressSwitcher() {
                         }
                       >
                         <UserRoundIcon />
-                        <span className="truncate font-mono text-xs">{formatAddress(r.address)}</span>
+                        <AddressText value={formatAddress(r.address)} className="min-w-0 font-mono text-xs" />
                         {r.address === address && <CheckIcon className="ml-auto" />}
                       </DropdownMenuItem>
                     ))}
@@ -210,7 +211,7 @@ export function AddressSwitcher() {
                         className="group/local"
                         onClick={() => r.token !== jwt && switchTo(async () => r.token, r.address)}
                       >
-                        <span className="min-w-0 flex-1 truncate font-mono text-xs">{formatAddress(r.address)}</span>
+                        <AddressText value={formatAddress(r.address)} className="min-w-0 flex-1 font-mono text-xs" />
                         {showMethods && (
                           <Badge variant="secondary" className="h-4 px-1 text-[10px]">
                             {r.password ? t('passwordLogin') : t('credentialLogin')}

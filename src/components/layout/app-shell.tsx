@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { NavLink, useLocation, matchPath } from 'react-router'
+import { useEffect, useRef, useState } from 'react'
+import { NavLink, useLocation, useNavigate, matchPath } from 'react-router'
 import { ChevronRightIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, type LucideIcon } from 'lucide-react'
 import {
   Sidebar,
@@ -175,11 +175,35 @@ function SidebarWidthToggle() {
   )
 }
 
-/** Closes the mobile sidebar sheet after navigation. */
-function CloseMobileOnNavigate() {
-  const { pathname } = useLocation()
-  const { setOpenMobile } = useSidebar()
-  useEffect(() => setOpenMobile(false), [pathname, setOpenMobile])
+/**
+ * Mobile sidebar sheet: closes after navigation, and an open sheet is its own history entry so the system back
+ * (Android back button, iOS edge swipe) closes it instead of leaving the page.
+ */
+function MobileSheetHistory() {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const { openMobile, setOpenMobile } = useSidebar()
+  const state = (location.state ?? null) as Record<string, unknown> | null
+  const onEntry = state?.sheet === true
+  // starts as "not on the entry" so a reload on a sheet entry (the sheet is closed then) drops it as well
+  const prev = useRef({ open: false, onEntry: false })
+
+  useEffect(() => setOpenMobile(false), [location.pathname, setOpenMobile])
+
+  useEffect(() => {
+    const was = prev.current
+    prev.current = { open: openMobile, onEntry }
+    if (openMobile && !was.open && !onEntry) {
+      // just opened
+      navigate({ pathname: location.pathname, search: location.search, hash: location.hash }, { state: { ...state, sheet: true } })
+    } else if (openMobile && was.onEntry && !onEntry) {
+      // back pressed while open
+      setOpenMobile(false)
+    } else if (!openMobile && onEntry && (was.open || !was.onEntry)) {
+      // closed by tapping outside / Esc, or back from the next page landed on the stale sheet entry: drop it
+      navigate(-1)
+    }
+  }, [openMobile, onEntry, location, state, navigate, setOpenMobile])
   return null
 }
 
@@ -220,7 +244,7 @@ export function AppShell({
         localStorage.setItem(SIDEBAR_OPEN_KEY, open ? '1' : '0')
       }}
     >
-      <CloseMobileOnNavigate />
+      <MobileSheetHistory />
       <Sidebar variant="inset" collapsible="icon">
         <SidebarHeader>
           <ModuleSwitcher current={module} />

@@ -171,6 +171,34 @@
 }
 
 /*
+ * Phones: small controls grow to a finger-sized 36px (32px for `xs` text buttons); desktop sizes stay as designed.
+ * Matched on `data-size` because wrappers (`TooltipTrigger` / `DropdownMenuTrigger asChild`) replace `data-slot`.
+ * `min-*` so a larger explicit size (`max-md:size-9`, `h-8` chips) still wins. Buttons inside an input group keep the
+ * field's height and link-styled buttons keep the text height. Checkboxes and switches already have a larger touch
+ * area (`after:-inset-*` in their components).
+ */
+@media (width < 48rem) {
+  :is(button, a):is([data-size='sm'], [data-size='icon-sm'], [data-size='icon-xs']):not(
+      [role='switch'],
+      [data-variant='link'],
+      [data-slot='input-group'] *
+    ) {
+    min-height: 2.25rem;
+  }
+  :is(button, a):is([data-size='icon-sm'], [data-size='icon-xs'], [role='radio'][data-size='sm']):not(
+      [data-slot='input-group'] *
+    ) {
+    min-width: 2.25rem;
+  }
+  :is(button, a)[data-size='xs']:not([data-variant='link'], [data-slot='input-group'] *) {
+    min-height: 2rem;
+  }
+  [data-slot='tabs-list'][data-variant='default'] {
+    min-height: 2.5rem;
+  }
+}
+
+/*
  * Phones: a wide table keeps its last column (row actions) in view while the rest scrolls sideways. The cell needs an
  * opaque background, so the header tint (bg-muted/40), row hover (bg-muted/50) and selection (bg-muted) are mixed
  * onto the page background here.

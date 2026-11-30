@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group'
 import { CopyButton } from '@/components/common/copy-button'
+import { AddressText } from '@/components/common/address-text'
 import { MailWorkspace } from '@/components/mail/mail-workspace'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { api, type ListResponse } from '@/lib/api'
@@ -40,7 +41,7 @@ const messages = defineMessages({
 function CurrentAddressBar({ address }: { address: string }) {
   return (
     <div className="flex items-center gap-2 pl-1">
-      <span className="min-w-0 flex-1 font-mono text-sm font-medium break-all">{address}</span>
+      <AddressText value={address} className="min-w-0 flex-1 font-mono text-sm font-medium" />
       <CopyButton value={address} label variant="outline" size="sm" className="shrink-0" />
     </div>
   )

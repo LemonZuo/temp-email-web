@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import type { QueryKey } from '@tanstack/react-query'
 import {
   CheckSquareIcon,
@@ -30,7 +30,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { EmptyState } from '@/components/common/empty-state'
 import { confirm } from '@/components/common/confirm'
-import { useIsMobile } from '@/hooks/use-mobile'
+import { useHistorySelection } from '@/hooks/use-history-selection'
+import { usePaneMode } from '@/hooks/use-pane-mode'
 import { useInfiniteList } from '@/hooks/use-infinite-list'
 import { useListScroll } from '@/hooks/use-list-scroll'
 import type { ListResponse } from '@/lib/api'
@@ -137,14 +138,14 @@ export function MailWorkspace({
   autoOpenFirst,
 }: MailWorkspaceProps) {
   const t = useT(messages)
-  const isMobile = useIsMobile()
+  const pane = usePaneMode()
   const { autoRefresh, autoRefreshInterval } = usePrefs()
   const mails = useInfiniteList<RawMail, ParsedMail>({ queryKey, fetchPage: fetchMails, transform: parseMails })
   const { items } = mails
   const listKey = JSON.stringify(queryKey)
   const scroll = useListScroll(listKey)
 
-  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const [selectedId, setSelectedId] = useHistorySelection(pane.single)
   const [keyword, setKeyword] = useState('')
   const [selectMode, setSelectMode] = useState(false)
   const [checked, setChecked] = useState<Set<number>>(new Set())
@@ -164,13 +165,15 @@ export function MailWorkspace({
 
   const selected = filtered.find((m) => m.id === selectedId) || items.find((m) => m.id === selectedId) || null
 
-  // `?mail_id=` links open their mail once; closing it (mobile back) does not reopen it
-  const autoOpenId = autoOpenFirst && !selectMode ? (filtered[0]?.id ?? null) : null
-  const [autoOpened, setAutoOpened] = useState<number | null>(null)
-  if (autoOpenId !== null && autoOpenId !== autoOpened) {
-    setAutoOpened(autoOpenId)
-    setSelectedId(autoOpenId)
-  }
+  // `?mail_id=` links open their mail once; closing it (back) does not reopen it
+  const autoOpenId = autoOpenFirst && !selectMode && pane.single !== undefined ? (filtered[0]?.id ?? null) : null
+  const autoOpened = useRef<number | null>(null)
+  const autoOpen = useEffectEvent((id: number) => setSelectedId(id))
+  useEffect(() => {
+    if (autoOpenId === null || autoOpenId === autoOpened.current) return
+    autoOpened.current = autoOpenId
+    autoOpen(autoOpenId)
+  }, [autoOpenId])
 
   /** Refresh button: newest page only, back to the top */
   const refresh = async () => {
@@ -191,7 +194,9 @@ export function MailWorkspace({
   }
 
   // Auto refresh only looks for new mails: they go straight in at the top, or wait behind a pill when scrolled down
+  const lastCheck = useRef(0)
   const checkNew = useEffectEvent(async () => {
+    lastCheck.current = Date.now()
     try {
       const head = await mails.peek()
       if (scroll.atTop()) {
@@ -208,19 +213,39 @@ export function MailWorkspace({
     setCountdownKey(timerKey)
     setCountdown(autoRefreshInterval)
   }
+  const left = useRef(autoRefreshInterval)
   useEffect(() => {
     if (!autoRefresh) return
-    let left = autoRefreshInterval
+    left.current = autoRefreshInterval
     const timer = setInterval(() => {
-      left -= 1
-      if (left <= 0) {
-        left = autoRefreshInterval
+      if (document.hidden) return // no requests from a tab / app in the background
+      left.current -= 1
+      if (left.current <= 0) {
+        left.current = autoRefreshInterval
         void checkNew()
       }
-      setCountdown(left)
+      setCountdown(left.current)
     }, 1000)
     return () => clearInterval(timer)
   }, [autoRefresh, autoRefreshInterval])
+
+  // Coming back to the page (other tab / app, phone unlocked) looks for new mails right away, auto refresh or not:
+  // the usual flow is copying the address, requesting a code elsewhere, then switching back for it.
+  const onReturn = useEffectEvent(() => {
+    if (document.visibilityState !== 'visible' || Date.now() - lastCheck.current < 5000) return
+    left.current = autoRefreshInterval
+    setCountdown(autoRefreshInterval)
+    void checkNew()
+  })
+  useEffect(() => {
+    const handler = () => onReturn()
+    document.addEventListener('visibilitychange', handler)
+    window.addEventListener('pageshow', handler) // restored from the back / forward cache (iOS)
+    return () => {
+      document.removeEventListener('visibilitychange', handler)
+      window.removeEventListener('pageshow', handler)
+    }
+  }, [])
 
   const setRead = async (mail: ParsedMail, unread: boolean, notify = false) => {
     if (!markRead) return
@@ -468,7 +493,7 @@ export function MailWorkspace({
       mail={selected}
       unread={isUnread(selected)}
       showRecipient={showRecipient}
-      onBack={isMobile ? () => setSelectedId(null) : undefined}
+      onBack={pane.single ? () => setSelectedId(null) : undefined}
       onPrev={goPrev}
       onNext={goNext}
       onReply={onReply ? () => onReply(selected) : undefined}
@@ -481,5 +506,5 @@ export function MailWorkspace({
     <EmptyState className="h-full" icon={<MailOpenIcon />} title={t('selectMail')} description={t('selectMailDesc')} />
   )
 
-  return <ThreePane list={list} reader={reader} hasSelection={!!selected} />
+  return <ThreePane list={list} reader={reader} hasSelection={!!selected} {...pane} />
 }
