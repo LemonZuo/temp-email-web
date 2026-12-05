@@ -41,7 +41,7 @@ import { cn } from '@/lib/utils'
 import { usePrefs } from '@/store/prefs'
 import { InfiniteListEnd, LoadedCount, NewMailsPill } from './infinite-list'
 import { MailListItem } from './mail-list'
-import { MailReader } from './mail-reader'
+import { MailReader, type MailReaderProps } from './mail-reader'
 import { ThreePane } from './three-pane'
 import { defineMessages, useT } from '@/i18n'
 
@@ -109,6 +109,8 @@ export type MailWorkspaceProps = {
   onReply?: (mail: ParsedMail) => void
   onForward?: (mail: ParsedMail) => void
   saveToS3?: (mailId: number, attachment: MailAttachment) => Promise<void>
+  /** AI summaries / translation in the reader (current mailbox only) */
+  processing?: MailReaderProps['processing']
   /** Show the recipient address (admin / multi-address views) */
   showRecipient?: boolean
   /** Extra controls rendered above the list (filters) */
@@ -131,6 +133,7 @@ export function MailWorkspace({
   onReply,
   onForward,
   saveToS3,
+  processing,
   showRecipient,
   listHeader,
   emptyTitle,
@@ -501,6 +504,7 @@ export function MailWorkspace({
       onDelete={handleDelete}
       onToggleRead={markRead ? () => void setRead(selected, !isUnread(selected), true) : undefined}
       onSaveToS3={saveToS3 ? (a) => saveToS3(selected.id, a) : undefined}
+      processing={processing}
     />
   ) : (
     <EmptyState className="h-full" icon={<MailOpenIcon />} title={t('selectMail')} description={t('selectMailDesc')} />

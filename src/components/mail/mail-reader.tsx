@@ -3,6 +3,7 @@ import {
   ArrowLeftIcon,
   ChevronDownIcon,
   ChevronUpIcon,
+  CircleAlertIcon,
   CloudUploadIcon,
   DownloadIcon,
   EllipsisVerticalIcon,
@@ -10,13 +11,17 @@ import {
   ForwardIcon,
   ImageOffIcon,
   InfoIcon,
+  LanguagesIcon,
   MailIcon,
   MailOpenIcon,
   Maximize2Icon,
   PaperclipIcon,
   ReplyIcon,
+  SparklesIcon,
   Trash2Icon,
+  XIcon,
 } from 'lucide-react'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
@@ -28,6 +33,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Separator } from '@/components/ui/separator'
+import { Spinner } from '@/components/ui/spinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { confirm } from '@/components/common/confirm'
 import { CopyButton } from '@/components/common/copy-button'
@@ -35,6 +41,8 @@ import { AddressText } from '@/components/common/address-text'
 import { blockRemoteContent } from '@/lib/remote-content-policy'
 import { downloadEml, getAiExtract, type MailAttachment, type ParsedMail } from '@/lib/mail-parser'
 import { formatDateTime } from '@/lib/format'
+import type { MailTranslation } from '@/lib/mail-processing'
+import { useMailProcessing } from '@/hooks/use-mail-processing'
 import { usePrefs } from '@/store/prefs'
 import { AiExtractCard } from './ai-extract'
 import { MailHtml, READER_MAIL_FRAME } from './mail-html'
@@ -68,6 +76,12 @@ const messages = defineMessages({
     envelopeFrom: '信封发件人',
     rawSource: '原始邮件',
     empty: '（空）',
+    summarize: '摘要',
+    summary: 'AI 摘要',
+    closeSummary: '关闭摘要',
+    translate: '翻译',
+    showOriginal: '显示原文',
+    translated: '正文为 AI 翻译，可能不准确。',
   },
   en: {
     noSubject: '(no subject)',
@@ -95,6 +109,12 @@ const messages = defineMessages({
     envelopeFrom: 'Envelope from',
     rawSource: 'Raw source',
     empty: '(empty)',
+    summarize: 'Summarize',
+    summary: 'AI summary',
+    closeSummary: 'Close summary',
+    translate: 'Translate',
+    showOriginal: 'Show original',
+    translated: 'Translated by AI, may be inaccurate.',
   },
 })
 
@@ -110,6 +130,8 @@ export type MailReaderProps = {
   onDelete?: () => Promise<void> | void
   onToggleRead?: () => void
   onSaveToS3?: (attachment: MailAttachment) => Promise<void>
+  /** AI summaries / translation are available for this mail (`/api/settings` enableMailProcessing) */
+  processing?: { readFromServer: boolean }
 }
 
 function IconAction({ label, onClick, children, disabled }: { label: string; onClick?: () => void; children: React.ReactNode; disabled?: boolean }) {
@@ -167,22 +189,43 @@ function AttachmentChip({ attachment, onSaveToS3 }: { attachment: MailAttachment
   )
 }
 
-/** `inPane`: rendered in the reader pane (edge-to-edge on phones), not the fullscreen dialog. */
-function MailBody({ mail, showText, inPane }: { mail: ParsedMail; showText: boolean; inPane?: boolean }) {
+const TEXT_BODY = 'font-sans text-sm leading-relaxed break-words whitespace-pre-wrap'
+
+/**
+ * `inPane`: rendered in the reader pane (edge-to-edge on phones), not the fullscreen dialog.
+ * `showText` is only honored when the mail has both bodies (see `MailReader`); a translation replaces the body shown.
+ */
+function MailBody({
+  mail,
+  showText,
+  translation,
+  inPane,
+}: {
+  mail: ParsedMail
+  showText: boolean
+  translation?: MailTranslation | null
+  inPane?: boolean
+}) {
   const t = useT(messages)
   const autoLoad = usePrefs((s) => s.autoLoadRemoteImages)
   // Per-mail consent; resets when another mail is shown (component is keyed by mail id)
   const [allowRemote, setAllowRemote] = useState(false)
   const allow = autoLoad || allowRemote
+  const html = translation?.html ?? mail.message
   const processed = useMemo(() => {
-    if (!mail.message) return { html: '', blocked: 0 }
-    return blockRemoteContent(mail.message, { allowRemoteImages: allow })
-  }, [mail.message, allow])
+    if (!html) return { html: '', blocked: 0 }
+    return blockRemoteContent(html, { allowRemoteImages: allow })
+  }, [html, allow])
 
-  if (showText || !mail.message) {
+  if (translation?.text !== undefined) {
     return (
-      <pre className="font-sans text-sm leading-relaxed break-words whitespace-pre-wrap">{mail.text || mail.raw || t('empty')}</pre>
+      <pre lang={translation.language} className={TEXT_BODY}>
+        {translation.text || t('empty')}
+      </pre>
     )
+  }
+  if (showText || !html) {
+    return <pre className={TEXT_BODY}>{mail.text || mail.raw || t('empty')}</pre>
   }
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
@@ -195,7 +238,9 @@ function MailBody({ mail, showText, inPane }: { mail: ParsedMail; showText: bool
           </Button>
         </div>
       )}
-      <MailHtml html={processed.html} className={inPane ? READER_MAIL_FRAME : 'border'} />
+      <div lang={translation?.language} className="contents">
+        <MailHtml html={processed.html} className={inPane ? READER_MAIL_FRAME : 'border'} />
+      </div>
     </div>
   )
 }
@@ -213,13 +258,20 @@ export function MailReader({
   onDelete,
   onToggleRead,
   onSaveToS3,
+  processing,
 }: MailReaderProps) {
   const t = useT(messages)
   const preferText = usePrefs((s) => s.preferShowTextMail)
-  const [showText, setShowText] = useState(preferText)
+  const [textMode, setTextMode] = useState(preferText)
+  // Only a mail with both bodies can switch; otherwise the one it has is shown (an HTML-only mail has no text to show)
+  const canSwitchBody = !!mail.message && !!mail.text
+  const showText = mail.message ? canSwitchBody && textMode : true
   const [fullscreen, setFullscreen] = useState(false)
   const [details, setDetails] = useState(false)
   const extract = getAiExtract(mail.metadata)
+  const ai = useMailProcessing(mail, { showText, readFromServer: !!processing?.readFromServer })
+  const translation = processing ? ai.translation : null
+  const subject = translation?.subject || mail.subject || t('noSubject')
 
   const handleDelete = async () => {
     if (!onDelete) return
@@ -281,8 +333,13 @@ export function MailReader({
               <DownloadIcon />
               {t('downloadEml')}
             </DropdownMenuItem>
-            {mail.message && (
-              <DropdownMenuItem onClick={() => setShowText((s) => !s)}>
+            {canSwitchBody && (
+              <DropdownMenuItem
+                onClick={() => {
+                  setTextMode(!showText)
+                  ai.resetTranslation()
+                }}
+              >
                 <FileTextIcon />
                 {showText ? t('showHtml') : t('showText')}
               </DropdownMenuItem>
@@ -303,7 +360,9 @@ export function MailReader({
       {/* content */}
       <ScrollArea className="min-h-0 flex-1">
         <article className="grid grid-cols-[minmax(0,1fr)] gap-5 p-4 md:p-6">
-          <h2 className="text-xl leading-snug font-semibold break-words">{mail.subject || t('noSubject')}</h2>
+          <h2 lang={translation?.subject ? translation.language : undefined} className="text-xl leading-snug font-semibold break-words">
+            {subject}
+          </h2>
           <div className="flex items-start gap-3">
             <SenderAvatar name={mail.senderName || mail.senderAddress} className="size-10" />
             <div className="min-w-0 flex-1 text-sm">
@@ -319,6 +378,54 @@ export function MailReader({
             </div>
             <time className="shrink-0 text-xs text-muted-foreground">{formatDateTime(mail.created_at)}</time>
           </div>
+          {processing && (
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <Button variant="outline" size="sm" disabled={!!ai.pending} onClick={() => void ai.run('summarize')}>
+                  {ai.pending === 'summarize' ? <Spinner /> : <SparklesIcon />}
+                  {t('summarize')}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={!!ai.pending && !ai.translation}
+                  onClick={() => void ai.run('translate')}
+                >
+                  {ai.pending === 'translate' ? <Spinner /> : <LanguagesIcon />}
+                  {ai.translation ? t('showOriginal') : t('translate')}
+                </Button>
+                {ai.translation && <span className="text-xs text-muted-foreground">{t('translated')}</span>}
+              </div>
+              <div role="status" className="grid grid-cols-[minmax(0,1fr)] gap-3 empty:hidden">
+                {ai.error && (
+                  <Alert variant="destructive">
+                    <CircleAlertIcon />
+                    <AlertDescription className="[overflow-wrap:anywhere]">{ai.error}</AlertDescription>
+                  </Alert>
+                )}
+                {ai.summary && (
+                  <div className="relative rounded-lg border border-primary/20 bg-primary/5 py-2.5 pr-10 pl-3 text-sm">
+                    <div className="mb-1 flex items-center gap-1.5 text-xs font-medium text-primary">
+                      <SparklesIcon className="size-3.5" />
+                      {t('summary')}
+                    </div>
+                    <p lang={ai.summary.language} className="leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">
+                      {ai.summary.text}
+                    </p>
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      className="absolute top-1.5 right-1.5"
+                      aria-label={t('closeSummary')}
+                      onClick={ai.closeSummary}
+                    >
+                      <XIcon />
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
           {extract && <AiExtractCard extract={extract} />}
           {mail.attachments.length > 0 && (
             <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
@@ -334,17 +441,17 @@ export function MailReader({
             </div>
           )}
           <Separator />
-          <MailBody key={mail.id} mail={mail} showText={showText} inPane />
+          <MailBody key={mail.id} mail={mail} showText={showText} translation={translation} inPane />
         </article>
       </ScrollArea>
 
       <Dialog open={fullscreen} onOpenChange={setFullscreen}>
         <DialogContent className="flex h-[95vh] max-w-[95vw] flex-col sm:max-w-[95vw]">
           <DialogHeader>
-            <DialogTitle className="truncate pr-6">{mail.subject || t('noSubject')}</DialogTitle>
+            <DialogTitle className="truncate pr-6">{subject}</DialogTitle>
           </DialogHeader>
           <div className="min-h-0 flex-1 overflow-auto">
-            <MailBody key={mail.id} mail={mail} showText={showText} />
+            <MailBody key={mail.id} mail={mail} showText={showText} translation={translation} />
           </div>
         </DialogContent>
       </Dialog>

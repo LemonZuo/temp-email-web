@@ -14,6 +14,8 @@ type Prefs = {
   previewLines: number
   /** Width of the mail list pane in pixels (desktop) */
   listPaneWidth: number
+  /** Target language of AI mail translation; '' follows the interface language */
+  mailTranslationLanguage: string
   set: (patch: Partial<Omit<Prefs, 'set'>>) => void
 }
 
@@ -28,6 +30,7 @@ export const usePrefs = create<Prefs>()(
       preferShowTextMail: false,
       previewLines: 1,
       listPaneWidth: 360,
+      mailTranslationLanguage: '',
       set: (patch) => set(patch),
     }),
     {

@@ -35,6 +35,7 @@ import { AddressText } from '@/components/common/address-text'
 import { DataPagination } from '@/components/common/data-pagination'
 import { EmptyState } from '@/components/common/empty-state'
 import { Page, PageHeader } from '@/components/common/page'
+import { useNow } from '@/hooks/use-now'
 import { usePagedQuery } from '@/hooks/use-paged-query'
 import { api, type ListResponse } from '@/lib/api'
 import { errorMessage, formatDateTime, parseUtcDate } from '@/lib/format'
@@ -59,7 +60,7 @@ const messages = defineMessages({
     send_count: '发送数量',
     expires_at: '过期时间',
     neverExpires: '永不过期',
-    expired: '已过期',
+    expired: '已过期（待删除）',
     current: '当前邮箱',
     openMailbox: '进入邮箱',
     viewMails: '查看邮件',
@@ -91,7 +92,7 @@ const messages = defineMessages({
     send_count: 'Sent',
     expires_at: 'Expires At',
     neverExpires: 'Never',
-    expired: 'Expired',
+    expired: 'Expired (pending deletion)',
     current: 'Current',
     openMailbox: 'Open Mailbox',
     viewMails: 'View mails',
@@ -115,9 +116,9 @@ const messages = defineMessages({
 
 type Credential = { address: string; jwt: string; password?: string }
 
-const isExpired = (expiresAt: string | null | undefined) => {
+const isExpired = (expiresAt: string | null | undefined, now: number) => {
   const date = parseUtcDate(expiresAt)
-  return !!date && date.getTime() <= Date.now()
+  return !!date && date.getTime() <= now
 }
 
 function CountBadge({ value }: { value?: number }) {
@@ -226,6 +227,7 @@ export default function AddressesPage() {
 
   const credentialLabel = openSettings.addressPasswordLoginOnly ? t('sessionToken') : t('addressCredential')
   const showExpiry = openSettings.enableAddressExpiry
+  const now = useNow()
   const columns = 5 + (showExpiry ? 1 : 0)
   const hasRows = paged.items.length > 0
 
@@ -332,7 +334,7 @@ export default function AddressesPage() {
               ) : (
                 paged.items.map((row) => {
                   const isCurrent = !!currentAddress && row.name === currentAddress
-                  const expired = showExpiry && isExpired(row.expires_at)
+                  const expired = showExpiry && isExpired(row.expires_at, now)
                   return (
                     <TableRow key={row.id} className={cn(isCurrent && 'bg-primary/5')}>
                       <TableCell className="pl-4">
@@ -345,6 +347,12 @@ export default function AddressesPage() {
                             </Badge>
                           )}
                         </div>
+                        {/* the expiry column is hidden below md */}
+                        {expired && (
+                          <Badge variant="destructive" className="mt-1 md:hidden">
+                            {t('expired')}
+                          </Badge>
+                        )}
                       </TableCell>
                       <TableCell className="hidden text-center sm:table-cell">
                         <CountBadge value={row.mail_count} />
@@ -355,9 +363,9 @@ export default function AddressesPage() {
                       {showExpiry && (
                         <TableCell className="hidden text-sm whitespace-nowrap md:table-cell">
                           {row.expires_at ? (
-                            <span className={cn(expired && 'text-destructive')}>
+                            <span className={cn('flex flex-col items-start gap-1', expired && 'text-destructive')}>
                               {formatDateTime(row.expires_at)}
-                              {expired && ` · ${t('expired')}`}
+                              {expired && <Badge variant="destructive">{t('expired')}</Badge>}
                             </span>
                           ) : (
                             <span className="text-muted-foreground">{t('neverExpires')}</span>

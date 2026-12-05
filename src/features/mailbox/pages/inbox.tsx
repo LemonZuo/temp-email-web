@@ -54,6 +54,8 @@ export default function InboxPage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const address = useApp((s) => s.addressSettings.address)
+  const enableProcessing = useApp((s) => s.addressSettings.enableMailProcessing)
+  const readFromServer = useApp((s) => s.addressSettings.enableMailProcessingReadFromServer)
   const openSettings = useApp((s) => s.openSettings)
   const replaceDraft = useCompose((s) => s.replaceDraft)
   const mailId = searchParams.get('mail_id') || ''
@@ -106,6 +108,7 @@ export default function InboxPage() {
           : undefined
       }
       saveToS3={openSettings.isS3Enabled ? saveToS3 : undefined}
+      processing={enableProcessing ? { readFromServer } : undefined}
       emptyTitle={t('emptyTitle')}
       emptyDescription={t('emptyDesc')}
       listHeader={

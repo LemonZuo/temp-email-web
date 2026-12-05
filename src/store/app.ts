@@ -58,6 +58,19 @@ export type AddressSettings = {
   jwt?: string
   address: string
   send_balance: number
+  /** AI summaries / translation are configured and allowed for this address */
+  enableMailProcessing: boolean
+  /** The worker reads the stored mail itself instead of taking the content from the browser */
+  enableMailProcessingReadFromServer: boolean
+}
+
+/** Address settings when no mailbox is loaded. */
+export const NO_ADDRESS_SETTINGS: AddressSettings = {
+  fetched: false,
+  address: '',
+  send_balance: 0,
+  enableMailProcessing: false,
+  enableMailProcessingReadFromServer: false,
 }
 
 /** `/user_api/open_settings` */
@@ -152,7 +165,7 @@ type AppState = {
 
 export const useApp = create<AppState>((set) => ({
   openSettings: DEFAULT_OPEN_SETTINGS,
-  addressSettings: { fetched: false, address: '', send_balance: 0 },
+  addressSettings: NO_ADDRESS_SETTINGS,
   userOpenSettings: { fetched: false, enable: false, enableMailVerify: false, oauth2ClientIDs: [] },
   userSettings: DEFAULT_USER_SETTINGS,
   showSiteAuth: false,

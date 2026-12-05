@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 import { getLocale } from '@/i18n'
-import { useApp, DEFAULT_OPEN_SETTINGS, type OpenSettings, type UserSettings } from '@/store/app'
+import { useApp, DEFAULT_OPEN_SETTINGS, NO_ADDRESS_SETTINGS, type OpenSettings, type UserSettings } from '@/store/app'
 import { useAuth } from '@/store/auth'
 import { APP_CONFIG } from './config'
 import { getFingerprint } from './fingerprint'
@@ -31,6 +31,8 @@ export type ApiOptions = {
   /** Override the user JWT for this request (used when verifying a refreshed token). */
   userJwt?: string
   signal?: AbortSignal
+  /** Milliseconds before the request is aborted (default 30s). */
+  timeout?: number
 }
 
 const TIMEOUT_MS = 30_000
@@ -84,7 +86,7 @@ const errorText = (data: unknown, status: number) => {
 
 const rawRequest = async (path: string, options: ApiOptions, headers: Record<string, string>) => {
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
+  const timer = setTimeout(() => controller.abort(), options.timeout ?? TIMEOUT_MS)
   const onAbort = () => controller.abort()
   options.signal?.addEventListener('abort', onAbort)
   try {
@@ -215,20 +217,33 @@ export async function loadAddressSettings() {
   const { jwt, setJwt } = useAuth.getState()
   const set = useApp.getState().set
   if (!safeHeaderValue(jwt)) {
-    set({ addressSettings: { fetched: true, address: '', send_balance: 0 } })
+    set({ addressSettings: { ...NO_ADDRESS_SETTINGS, fetched: true } })
     return
   }
   try {
-    const res = await api.get<{ address: string; send_balance: number; new_address_token?: string }>('/api/settings')
+    const res = await api.get<{
+      address: string
+      send_balance: number
+      new_address_token?: string
+      enableMailProcessing?: boolean
+      enableMailProcessingReadFromServer?: boolean
+    }>('/api/settings')
     // Switched to another mailbox meanwhile: that newer call owns the settings.
     if (useAuth.getState().jwt !== jwt) return
     if (res.new_address_token) setJwt(res.new_address_token)
     set({
-      addressSettings: { fetched: true, jwt: res.new_address_token || jwt, address: res.address, send_balance: res.send_balance || 0 },
+      addressSettings: {
+        fetched: true,
+        jwt: res.new_address_token || jwt,
+        address: res.address,
+        send_balance: res.send_balance || 0,
+        enableMailProcessing: !!res.enableMailProcessing,
+        enableMailProcessingReadFromServer: !!res.enableMailProcessingReadFromServer,
+      },
     })
   } catch (error) {
     if (useAuth.getState().jwt !== jwt) return
-    set({ addressSettings: { fetched: true, jwt, address: '', send_balance: 0 } })
+    set({ addressSettings: { ...NO_ADDRESS_SETTINGS, fetched: true, jwt } })
     throw error
   }
 }

@@ -32,8 +32,18 @@ Upstream commits after the baseline that were reviewed. Fill in a row for every 
 |-----------------|-------|------------------------------------|
 | `665614b` | refactor: simplify shared address expiry handling (#1253) | `new_address` only accepts `expiresAt` (no `expiresIn`). Presets are now sent as an absolute ISO time (`src/lib/expiry.ts`), which also works with the baseline worker. |
 | `50619c4` | refactor: extract address creation utilities (#1254) | Internal refactor, no API change. |
+| `fde15f3` | feat: show expired pending-deletion status indicator in mailbox tables (#1257) | Ported: the expired badge in admin accounts and user addresses reads "已过期（待删除）" and turns on when the deadline passes while the page is open (`useNow`). User addresses also show it under the address on phones, where the expiry column is hidden. |
+| `893e312` | fix: localize mailbox expiry labels (#1263) | de / es / ja / pt-BR strings only; this repo has zh / en. |
+| `6174a46` | feat: add on-demand mail summaries and translation (#1255) | Ported: reader "摘要" / "翻译 · 显示原文" (`useMailProcessing`, `src/lib/mail-processing.ts`) when `/api/settings` returns `enableMailProcessing`; inbox of the current mailbox only. Translation language in Preferences (stored in `tm-prefs`, not upstream's `mailTranslationLanguage` key). Admin AI extract allowlist text now says it also covers summaries / translation. |
+| `3eb06f8` | fix: Render plain-text mail without a white background in dark mode (#1268) | Plain-text mail already rendered as text here. Ported the related part: a mail with only one body always shows that body, and the text / HTML switch appears only when it has both (an HTML-only mail with "prefer plain text" used to show the raw source). |
+| `c0f4021` | feat: Add server-side mail processing source (#1266) | Ported: with `enableMailProcessingReadFromServer` only `format` / `targetLanguage` are sent, and `cid:` images in the returned HTML are pointed at the parsed attachments. |
+| `e6494c6` | fix: Unify mail AI processing limits (#1269) | Worker-side input limit; requests wait up to 125s (`ApiOptions.timeout`). |
+| `d974d7b` | fix: lowercase requested address names with the default filter (#1259) | Worker only (uppercase letters are folded instead of dropped). |
+| `dbc1742` | feat: store mail larger than the D1 row limit in chunks (#1258) | Worker + DB `v0.0.12`; no API change. After the backend upgrade the admin Database page asks for a migration. Chunked writes need `ENABLE_RAW_MAIL_CHUNKS`. |
+| `49d682d` | fix: log the underlying error hidden behind the generic create-address failure (#1270) | Worker logging only. |
+| `e6050f4` | fix: decode base64 attachments in /admin/send_mail_by_binding (#1272) | Endpoint not used by this frontend. |
 
-**Last synced / 最近同步到:** `50619c4` (2026-11-20)
+**Last synced / 最近同步到:** `ddf4572` (2026-12-05)
 
 ## How to sync / 同步方法
 
@@ -41,9 +51,9 @@ Upstream commits after the baseline that were reviewed. Fill in a row for every 
 cd ../cloudflare_temp_email
 git fetch origin
 # Commits since the last synced one that may affect the frontend
-git log --oneline 50619c4..origin/main -- frontend/ worker/src/ db/
+git log --oneline ddf4572..origin/main -- frontend/ worker/src/ db/
 # API-level changes (request fields, responses, routes)
-git diff 50619c4 origin/main -- worker/src | grep -E "^[+-].*(c\.req\.(json|query)|c\.json\(|\.(get|post|put|delete)\(')"
+git diff ddf4572 origin/main -- worker/src | grep -E "^[+-].*(c\.req\.(json|query)|c\.json\(|\.(get|post|put|delete)\(')"
 ```
 
 Port relevant changes, add rows to the table above and update "Last synced".

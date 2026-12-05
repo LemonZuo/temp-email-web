@@ -6,6 +6,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Page, PageHeader, Section } from '@/components/common/page'
+import { TRANSLATION_LANGUAGES } from '@/lib/mail-processing'
+import { useApp } from '@/store/app'
 import { usePrefs } from '@/store/prefs'
 import { LOCALES, isLocale, setLocale, useLocale, defineMessages, useT } from '@/i18n'
 
@@ -30,6 +32,9 @@ const messages = defineMessages({
     autoRefresh: '自动刷新收件箱',
     autoRefreshDesc: '定时拉取新邮件。',
     autoRefreshInterval: '自动刷新间隔（秒）',
+    translationLanguage: 'AI 翻译语言',
+    translationLanguageDesc: '阅读邮件时点「翻译」译成的语言。',
+    followInterface: '跟随界面语言',
   },
   en: {
     title: 'Preferences',
@@ -51,6 +56,9 @@ const messages = defineMessages({
     autoRefresh: 'Auto refresh inbox',
     autoRefreshDesc: 'Poll for new mail periodically.',
     autoRefreshInterval: 'Auto refresh interval (seconds)',
+    translationLanguage: 'AI translation language',
+    translationLanguageDesc: 'Language that "Translate" in the reader translates mail into.',
+    followInterface: 'Interface language',
   },
 })
 
@@ -72,6 +80,7 @@ export default function PreferencesPage() {
   const prefs = usePrefs()
   const { theme, setTheme } = useTheme()
   const locale = useLocale()
+  const processing = useApp((s) => s.addressSettings.enableMailProcessing)
   return (
     <Page>
       <PageHeader title={t('title')} description={t('description')} />
@@ -159,6 +168,33 @@ export default function PreferencesPage() {
             checked={prefs.useUTCDate}
             onChange={(v) => prefs.set({ useUTCDate: v })}
           />
+          {processing && (
+            <>
+              <FieldSeparator />
+              <Field orientation="horizontal">
+                <FieldContent>
+                  <FieldLabel htmlFor="pref-translation">{t('translationLanguage')}</FieldLabel>
+                  <FieldDescription>{t('translationLanguageDesc')}</FieldDescription>
+                </FieldContent>
+                <Select
+                  value={prefs.mailTranslationLanguage || 'auto'}
+                  onValueChange={(v) => prefs.set({ mailTranslationLanguage: v === 'auto' ? '' : v })}
+                >
+                  <SelectTrigger id="pref-translation" className="w-36 sm:w-44">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="auto">{t('followInterface')}</SelectItem>
+                    {TRANSLATION_LANGUAGES.map((l) => (
+                      <SelectItem key={l.value} value={l.value}>
+                        {l.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+            </>
+          )}
         </FieldGroup>
       </Section>
       <Section title={t('refresh')}>

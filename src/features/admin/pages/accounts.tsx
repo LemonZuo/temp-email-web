@@ -33,6 +33,7 @@ import { confirm } from '@/components/common/confirm'
 import { DataPagination } from '@/components/common/data-pagination'
 import { Page, PageHeader } from '@/components/common/page'
 import { usePagedQuery } from '@/hooks/use-paged-query'
+import { useNow } from '@/hooks/use-now'
 import { api, type ListResponse } from '@/lib/api'
 import { hashPassword } from '@/lib/crypto'
 import { errorMessage, formatDateTime, parseUtcDate } from '@/lib/format'
@@ -57,7 +58,7 @@ const messages = defineMessages({
     updated_at: '更新时间',
     expires_at: '过期时间',
     neverExpires: '永不过期',
-    expired: '已过期',
+    expired: '已过期（待删除）',
     source_meta: '来源',
     mail_count: '邮件数量',
     send_count: '发送数量',
@@ -101,7 +102,7 @@ const messages = defineMessages({
     updated_at: 'Update At',
     expires_at: 'Expires At',
     neverExpires: 'Never',
-    expired: 'Expired',
+    expired: 'Expired (pending deletion)',
     source_meta: 'Source',
     mail_count: 'Mail Count',
     send_count: 'Send Count',
@@ -184,7 +185,7 @@ export default function AccountsPage() {
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<SortState<SortKey>>({ by: '', order: '' })
   const [selection, setSelection] = useState<{ key: string; ids: Set<number> }>({ key: '', ids: new Set() })
-  const [now] = useState(Date.now)
+  const now = useNow()
   const [credential, setCredential] = useState<{ address: string; jwt: string } | null>(null)
   const [resetTarget, setResetTarget] = useState<AddressRow | null>(null)
   const [progress, setProgress] = useState<BatchProgress | null>(null)
