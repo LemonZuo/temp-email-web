@@ -65,3 +65,4 @@ Port relevant changes, add rows to the table above and update "Last synced".
 | Date | Worker version | Upstream commit |
 |------|----------------|-----------------|
 | 2026-11-20 | `v1.15.0` | `a40a6b0` (upgraded from `v1.13.0`) |
+| 2026-12-05 | `v1.15.0` | `ddf4572` (DB schema `v0.0.12`, raw mail chunks) |
