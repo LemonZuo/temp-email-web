@@ -42,8 +42,14 @@ Upstream commits after the baseline that were reviewed. Fill in a row for every 
 | `dbc1742` | feat: store mail larger than the D1 row limit in chunks (#1258) | Worker + DB `v0.0.12`; no API change. After the backend upgrade the admin Database page asks for a migration. Chunked writes need `ENABLE_RAW_MAIL_CHUNKS`. |
 | `49d682d` | fix: log the underlying error hidden behind the generic create-address failure (#1270) | Worker logging only. |
 | `e6050f4` | fix: decode base64 attachments in /admin/send_mail_by_binding (#1272) | Endpoint not used by this frontend. |
+| `36eac6e` | docs: clarify received-sender blocklist behavior (#1275) | Docs only. |
+| `ec1b463` | feat: add browser-configured mail AI models (#1256) | Not ported. Only offered when a mailbox has no site model and the worker sets `ENABLE_CUSTOM_MAIL_PROCESSING` (`/api/settings` → `enableCustomMailProcessing`, `GET /api/mails/custom-model`, `POST /api/mails/:id/custom-model`). This site runs a site model, so its mailboxes never get it. |
+| `e714f84` | fix: make PR-Agent repository contents read-only (#1278) | Upstream workflow only (it made the fork's scheduled sync fail; synced by hand). |
+| `b4d99a4` | fix(i18n): escape literal @ in messages so every locale renders (#1279) | vue-i18n syntax; this repo has its own messages. |
+| `be359ce` | docs: make English the default and add six-language documentation (#1277) | Docs only; the `/zh/` and `/en/` links in the address credential dialog still resolve. |
+| `6a28168` | chore: upgrade dependencies and patch vulnerable XML parser (#1280) | Worker dependencies. Here: `dompurify` 3.4.18 → 3.5.1 (GHSA advisory for `SAFE_FOR_TEMPLATES`, not used here). |
 
-**Last synced / 最近同步到:** `ddf4572` (2026-12-05)
+**Last synced / 最近同步到:** `6a28168` (2026-12-07)
 
 ## How to sync / 同步方法
 
@@ -51,9 +57,9 @@ Upstream commits after the baseline that were reviewed. Fill in a row for every 
 cd ../cloudflare_temp_email
 git fetch origin
 # Commits since the last synced one that may affect the frontend
-git log --oneline ddf4572..origin/main -- frontend/ worker/src/ db/
+git log --oneline 6a28168..origin/main -- frontend/ worker/src/ db/
 # API-level changes (request fields, responses, routes)
-git diff ddf4572 origin/main -- worker/src | grep -E "^[+-].*(c\.req\.(json|query)|c\.json\(|\.(get|post|put|delete)\(')"
+git diff 6a28168 origin/main -- worker/src | grep -E "^[+-].*(c\.req\.(json|query)|c\.json\(|\.(get|post|put|delete)\(')"
 ```
 
 Port relevant changes, add rows to the table above and update "Last synced".
@@ -66,3 +72,4 @@ Port relevant changes, add rows to the table above and update "Last synced".
 |------|----------------|-----------------|
 | 2026-11-20 | `v1.15.0` | `a40a6b0` (upgraded from `v1.13.0`) |
 | 2026-12-05 | `v1.15.0` | `ddf4572` (DB schema `v0.0.12`, raw mail chunks) |
+| 2026-12-07 | `v1.15.0` | `6a28168` (KV namespace bound) |

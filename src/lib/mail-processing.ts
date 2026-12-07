@@ -43,6 +43,7 @@ function mailText(mail: ParsedMail, translate: boolean): string {
     ALLOWED_TAGS: ['a', 'table', 'thead', 'tbody', 'tfoot', 'ul', 'ol', ...BLOCK_TAGS],
     ALLOWED_ATTR: ['href'],
   })
+  if (!content) return text
   if (translate) {
     for (const link of content.querySelectorAll('a[href]')) {
       const href = link.getAttribute('href')!.trim()
