@@ -34,7 +34,7 @@ import { useHistorySelection } from '@/hooks/use-history-selection'
 import { usePaneMode } from '@/hooks/use-pane-mode'
 import { useInfiniteList } from '@/hooks/use-infinite-list'
 import { useListScroll } from '@/hooks/use-list-scroll'
-import type { ListResponse } from '@/lib/api'
+import type { ListResponse, SimpleListResponse } from '@/lib/api'
 import { errorMessage } from '@/lib/format'
 import { parseMails, type MailAttachment, type ParsedMail, type RawMail } from '@/lib/mail-parser'
 import { cn } from '@/lib/utils'
@@ -101,7 +101,7 @@ const messages = defineMessages({
 export type MailWorkspaceProps = {
   /** Base react-query key; include filters (address, keyword...) */
   queryKey: QueryKey
-  fetchMails: (limit: number, offset: number) => Promise<ListResponse<RawMail>>
+  fetchMails: (limit: number, offset: number) => Promise<ListResponse<RawMail> | SimpleListResponse<RawMail>>
   /** Enables delete (single + bulk) */
   deleteMail?: (id: number) => Promise<unknown>
   /** Enables read/unread status */

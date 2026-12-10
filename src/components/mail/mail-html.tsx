@@ -6,7 +6,7 @@ const BASE_STYLE = `
 .mail-root {
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
   font-size: 14px; line-height: 1.6; color: #1f2328; background: #fff;
-  overflow-wrap: anywhere; word-break: break-word;
+  overflow-wrap: anywhere; word-break: break-word; text-align: start;
 }
 .mail-root img { max-width: 100%; height: auto; }
 .mail-root table { max-width: 100%; }
@@ -30,8 +30,9 @@ function fitToWidth(mailRoot: HTMLElement) {
  * Renders already-sanitized mail HTML inside a Shadow DOM so mail CSS cannot leak into the app
  * (and app CSS does not restyle the mail). Always light: most mail HTML assumes white paper.
  * Links open in a new tab. Content wider than the pane is zoomed out to fit (see {@link fitToWidth}).
+ * `dir`: the direction the mail declared (`blockRemoteContent` with `preserveDirection`); none follows the page.
  */
-export function MailHtml({ html, className }: { html: string; className?: string }) {
+export function MailHtml({ html, dir, className }: { html: string; dir?: string; className?: string }) {
   const hostRef = useRef<HTMLDivElement>(null)
   const rootRef = useRef<ShadowRoot | null>(null)
 
@@ -46,7 +47,8 @@ export function MailHtml({ html, className }: { html: string; className?: string
       }
     }
     const root = rootRef.current
-    const content = `<style>${BASE_STYLE}</style><div class="mail-root">${html}</div>`
+    const direction = dir === 'rtl' || dir === 'ltr' || dir === 'auto' ? ` dir="${dir}"` : ''
+    const content = `<style>${BASE_STYLE}</style><div class="mail-root"${direction}>${html}</div>`
     if (root) root.innerHTML = content
     else host.innerHTML = content
 
@@ -67,7 +69,7 @@ export function MailHtml({ html, className }: { html: string; className?: string
       observer.disconnect()
       mailRoot.removeEventListener('load', fit, true)
     }
-  }, [html])
+  }, [html, dir])
 
   useEffect(() => {
     const host = hostRef.current

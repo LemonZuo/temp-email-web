@@ -177,6 +177,8 @@ export const api = {
 
 /** Paginated list response used by most list endpoints. */
 export type ListResponse<T> = { results: T[]; count: number }
+/** List endpoints with `?pagination=simple` skip the count query and only say whether more rows follow. */
+export type SimpleListResponse<T> = { results: T[]; hasMore: boolean }
 
 // ---------------------------------------------------------------------------
 // Settings loaders (write into the global app store)

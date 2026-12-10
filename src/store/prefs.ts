@@ -16,6 +16,8 @@ type Prefs = {
   listPaneWidth: number
   /** Target language of AI mail translation; '' follows the interface language */
   mailTranslationLanguage: string
+  /** Count all inbox mails (`已加载 n / 共 N 封`); off uses `?pagination=simple`, saving a D1 count per refresh */
+  inboxShowTotal: boolean
   set: (patch: Partial<Omit<Prefs, 'set'>>) => void
 }
 
@@ -31,6 +33,7 @@ export const usePrefs = create<Prefs>()(
       previewLines: 1,
       listPaneWidth: 360,
       mailTranslationLanguage: '',
+      inboxShowTotal: false,
       set: (patch) => set(patch),
     }),
     {

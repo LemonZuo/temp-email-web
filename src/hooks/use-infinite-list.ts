@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useInfiniteQuery, useQueryClient, type InfiniteData, type QueryKey } from '@tanstack/react-query'
-import type { ListResponse } from '@/lib/api'
+import type { ListResponse, SimpleListResponse } from '@/lib/api'
 
 /** Stable fallback so `items` keeps its identity while there is no data (effects depend on it). */
 const EMPTY: never[] = []
@@ -11,8 +11,10 @@ type Page<Item> = {
   offset: number
   /** Rows the backend returned, before de-duplication */
   size: number
-  /** Total rows; only offset 0 responses carry it, so it lives on the first page */
-  count: number
+  /** Total rows; only offset 0 responses carry it, so it lives on the first page. null with simple pagination */
+  count: number | null
+  /** Simple pagination: whether rows follow this page */
+  hasMore?: boolean
 }
 
 type Data<Item> = InfiniteData<Page<Item>, number>
@@ -31,6 +33,12 @@ function flatten<Item extends { id: number }>(pages: Page<Item>[] | undefined): 
   return out
 }
 
+function total(pages: Page<unknown>[] | undefined, loaded: number, hasMore: boolean): number | null {
+  const count = pages?.[0]?.count
+  if (count != null) return Math.max(count, loaded)
+  return hasMore ? null : loaded
+}
+
 /** Result of {@link useInfiniteList}'s `peek`: the newest rows and how many of them are not loaded yet. */
 export type ListHead<Item> = { page: Page<Item>; fresh: number }
 
@@ -40,7 +48,8 @@ export type ListHead<Item> = { page: Page<Item>; fresh: number }
  * The backend has no cursor, so positions move under us: mails that arrive after a page was loaded make the next page
  * repeat a few rows (dropped by id), and local deletes are subtracted from the next offset so no row is skipped.
  * New mails are picked up with `peek` + `merge` (one request for the newest page) instead of refetching every loaded
- * page. The worker rejects `limit > 100` and only counts rows when `offset == 0`.
+ * page. The worker rejects `limit > 100` and only counts rows when `offset == 0`. With `?pagination=simple` it returns
+ * `hasMore` instead of counting (the total is then known only once everything is loaded).
  */
 export function useInfiniteList<Raw, Item extends { id: number }>({
   queryKey,
@@ -51,7 +60,7 @@ export function useInfiniteList<Raw, Item extends { id: number }>({
 }: {
   /** Base key; include every filter that changes the result */
   queryKey: QueryKey
-  fetchPage: (limit: number, offset: number) => Promise<ListResponse<Raw>>
+  fetchPage: (limit: number, offset: number) => Promise<ListResponse<Raw> | SimpleListResponse<Raw>>
   /** Optional async mapping of rows (e.g. mail parsing) */
   transform?: (rows: Raw[]) => Item[] | Promise<Item[]>
   pageSize?: number
@@ -65,7 +74,10 @@ export function useInfiniteList<Raw, Item extends { id: number }>({
     const res = await fetchPage(pageSize, offset)
     const rows = res?.results || []
     const items = transform ? await transform(rows) : (rows as unknown as Item[])
-    return { items, offset, size: rows.length, count: res?.count || 0 }
+    if (res && 'hasMore' in res && typeof res.hasMore === 'boolean') {
+      return { items, offset, size: rows.length, count: null, hasMore: res.hasMore }
+    }
+    return { items, offset, size: rows.length, count: (res && 'count' in res && res.count) || 0 }
   }
 
   const query = useInfiniteQuery({
@@ -74,7 +86,8 @@ export function useInfiniteList<Raw, Item extends { id: number }>({
     queryFn: ({ pageParam }) => load(pageParam),
     getNextPageParam: (last, pages) => {
       const next = last.offset + last.size
-      return last.size < pageSize || next >= pages[0].count ? undefined : next
+      if (last.hasMore !== undefined) return last.hasMore ? next : undefined
+      return last.size < pageSize || next >= (pages[0].count ?? 0) ? undefined : next
     },
     enabled,
   })
@@ -101,7 +114,7 @@ export function useInfiniteList<Raw, Item extends { id: number }>({
       if (found.size === 0) return data
       const last = next.length - 1
       next[last] = { ...next[last], offset: next[last].offset - found.size }
-      next[0] = { ...next[0], count: Math.max(0, next[0].count - found.size) }
+      if (next[0].count !== null) next[0] = { ...next[0], count: Math.max(0, next[0].count - found.size) }
       return { ...data, pages: next }
     })
 
@@ -162,7 +175,8 @@ export function useInfiniteList<Raw, Item extends { id: number }>({
 
   return {
     items,
-    total: Math.max(pages?.[0]?.count || 0, items.length),
+    /** Rows on the server; null while unknown (simple pagination with more to load) */
+    total: total(pages, items.length, query.hasNextPage),
     pageSize,
     hasMore: query.hasNextPage,
     /** Loads the next page and resolves to every loaded row (a second call while one runs reuses it). */

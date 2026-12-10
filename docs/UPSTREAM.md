@@ -48,8 +48,23 @@ Upstream commits after the baseline that were reviewed. Fill in a row for every 
 | `b4d99a4` | fix(i18n): escape literal @ in messages so every locale renders (#1279) | vue-i18n syntax; this repo has its own messages. |
 | `be359ce` | docs: make English the default and add six-language documentation (#1277) | Docs only; the `/zh/` and `/en/` links in the address credential dialog still resolve. |
 | `6a28168` | chore: upgrade dependencies and patch vulnerable XML parser (#1280) | Worker dependencies. Here: `dompurify` 3.4.18 → 3.5.1 (GHSA advisory for `SAFE_FOR_TEMPLATES`, not used here). |
+| `1d165ff` | chore: upgrade AWS SDK for Workers (#1281) | Worker dependencies only. |
+| `a0bc5ea` | fix: support Telegram webhook secret verification (#1282) | Worker only (`TELEGRAM_WEBHOOK_SECRET`); Telegram is not configured on this site. |
+| `6ac0d58` | fix: sanitize sent mail previews (#1283) | Already the case here: sent mail HTML goes through `blockRemoteContent` and renders in the Shadow DOM `MailHtml`. |
+| `9a294b6` | chore: define repository code ownership (#1284) | Upstream repo only. |
+| `7145d48` | fix: wait for the user role before prompting for the admin password (#1285) | Already the case here: the console asks only after open settings and user settings are fetched (`features/admin/layout.tsx`). |
+| `a0a5f7a` | docs: keep release notes and announcements in bullet form (#1286) | Docs only. |
+| `415d0e6` | feat: upgrade version to v1.16.0 (#1287) | Version only; DB schema still `v0.0.12`. |
+| `44e6a0e` | feat(frontend): add Arabic (ar) interface locale with RTL layout (#1276) | This repo has zh / en only. |
+| `a716cd6` | fix: preserve email direction after HTML sanitization (#1289) | Ported: `remote-content-policy.js` taken over as is (`preserveDirection` returns the `dir` of `<html>` / `<body>`, `auto` resolved); the reader passes it to `MailHtml` (`dir` on `.mail-root`, `text-align: start`). Sent mail and compose preview do not use it, like upstream. |
+| `8a3d5f9` | fix: fall back to default in getIntValue for malformed config (#1288) | Worker only. |
+| `f6d86ee` | fix: preserve legacy integer config parsing (#1290) | Worker only. |
+| `0beab4d` | fix: keep the Arabic language dropdown onscreen (#1291) | Arabic locale; not here. |
+| `bb21347` | feat: complete localization across eleven languages (#1293) | Upstream locales / docs; this repo has zh / en. |
+| `377b8b5` | feat: make inbox totals optional to reduce D1 reads (#1294) | Ported: the mailbox inbox requests `/api/mails?...&pagination=simple` (`{ results, hasMore }`, no count query) unless Preferences > Reading "显示收件箱邮件总数" (`inboxShowTotal`, off by default) is on. `useInfiniteList` takes either response; without a count the footer reads "已加载 n 封" until the end is reached. Admin / user center lists still count. An older worker ignores the parameter and the count path is used. |
+| `c1ad9b2` | fix: clarify the inbox pagination setting (#1295) | Wording of the upstream setting; ours is "显示收件箱邮件总数" (infinite list, no pages). |
 
-**Last synced / 最近同步到:** `6a28168` (2026-12-07)
+**Last synced / 最近同步到:** `c1ad9b2` (2026-12-10)
 
 ## How to sync / 同步方法
 
@@ -57,9 +72,9 @@ Upstream commits after the baseline that were reviewed. Fill in a row for every 
 cd ../cloudflare_temp_email
 git fetch origin
 # Commits since the last synced one that may affect the frontend
-git log --oneline 6a28168..origin/main -- frontend/ worker/src/ db/
+git log --oneline c1ad9b2..origin/main -- frontend/ worker/src/ db/
 # API-level changes (request fields, responses, routes)
-git diff 6a28168 origin/main -- worker/src | grep -E "^[+-].*(c\.req\.(json|query)|c\.json\(|\.(get|post|put|delete)\(')"
+git diff c1ad9b2 origin/main -- worker/src | grep -E "^[+-].*(c\.req\.(json|query)|c\.json\(|\.(get|post|put|delete)\(')"
 ```
 
 Port relevant changes, add rows to the table above and update "Last synced".
@@ -73,3 +88,4 @@ Port relevant changes, add rows to the table above and update "Last synced".
 | 2026-11-20 | `v1.15.0` | `a40a6b0` (upgraded from `v1.13.0`) |
 | 2026-12-05 | `v1.15.0` | `ddf4572` (DB schema `v0.0.12`, raw mail chunks) |
 | 2026-12-07 | `v1.15.0` | `6a28168` (KV namespace bound) |
+| 2026-12-10 | `v1.16.0` | `c1ad9b2` |

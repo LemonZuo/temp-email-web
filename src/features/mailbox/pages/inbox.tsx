@@ -8,12 +8,13 @@ import { CopyButton } from '@/components/common/copy-button'
 import { AddressText } from '@/components/common/address-text'
 import { MailWorkspace } from '@/components/mail/mail-workspace'
 import { useIsMobile } from '@/hooks/use-mobile'
-import { api, type ListResponse } from '@/lib/api'
+import { api, type ListResponse, type SimpleListResponse } from '@/lib/api'
 import { errorMessage } from '@/lib/format'
 import { buildForwardDraft, buildReplyDraft } from '@/lib/mail-actions'
 import type { MailAttachment, RawMail } from '@/lib/mail-parser'
 import { useApp } from '@/store/app'
 import { useCompose } from '@/store/compose'
+import { usePrefs } from '@/store/prefs'
 import { defineMessages, useT } from '@/i18n'
 
 const messages = defineMessages({
@@ -58,15 +59,18 @@ export default function InboxPage() {
   const readFromServer = useApp((s) => s.addressSettings.enableMailProcessingReadFromServer)
   const openSettings = useApp((s) => s.openSettings)
   const replaceDraft = useCompose((s) => s.replaceDraft)
+  const showTotal = usePrefs((s) => s.inboxShowTotal)
   const mailId = searchParams.get('mail_id') || ''
   const [mailIdInput, setMailIdInput] = useState(mailId)
 
-  const fetchMails = async (limit: number, offset: number): Promise<ListResponse<RawMail>> => {
+  const fetchMails = async (limit: number, offset: number): Promise<ListResponse<RawMail> | SimpleListResponse<RawMail>> => {
     if (mailId) {
       const mail = await api.get<RawMail | null>(`/api/mail/${encodeURIComponent(mailId)}`)
       return mail ? { results: [mail], count: 1 } : { results: [], count: 0 }
     }
-    return api.get<ListResponse<RawMail>>(`/api/mails?limit=${limit}&offset=${offset}`)
+    // Without the total the worker skips counting every mail of the address on each load / refresh
+    const pagination = showTotal ? '' : '&pagination=simple'
+    return api.get(`/api/mails?limit=${limit}&offset=${offset}${pagination}`)
   }
 
   const saveToS3 = async (id: number, attachment: MailAttachment) => {
@@ -84,7 +88,7 @@ export default function InboxPage() {
 
   return (
     <MailWorkspace
-      queryKey={['mailbox', address, 'inbox', { mailId }]}
+      queryKey={['mailbox', address, 'inbox', { mailId, showTotal }]}
       fetchMails={fetchMails}
       autoOpenFirst={!!mailId}
       deleteMail={openSettings.enableUserDeleteEmail ? (id) => api.delete(`/api/mails/${id}`) : undefined}

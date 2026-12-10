@@ -13,6 +13,7 @@ const messages = defineMessages({
     loadMoreFailed: '加载失败',
     retry: '重试',
     loadedOf: '已加载 {n} / {total} 封',
+    loaded: '已加载 {n} 封',
     newMails: '{n} 封新邮件',
   },
   en: {
@@ -22,6 +23,7 @@ const messages = defineMessages({
     loadMoreFailed: 'Could not load more',
     retry: 'Retry',
     loadedOf: '{n} of {total} loaded',
+    loaded: '{n} loaded',
     newMails: '{n} new',
   },
 })
@@ -99,13 +101,13 @@ export function NewMailsPill({ count, onClick }: { count: number; onClick: () =>
   )
 }
 
-/** List footer: how much of the mailbox is loaded. */
-export function LoadedCount({ loaded, total }: { loaded: number; total: number }) {
+/** List footer: how much of the mailbox is loaded (`total` null: not counted, more to load). */
+export function LoadedCount({ loaded, total }: { loaded: number; total: number | null }) {
   const t = useT(messages)
-  if (total === 0) return null
+  if (total === 0 || (total === null && loaded === 0)) return null
   return (
     <div className="flex h-9 shrink-0 items-center border-t px-3 text-xs text-muted-foreground tabular-nums">
-      {t('loadedOf', { n: loaded, total })}
+      {total === null ? t('loaded', { n: loaded }) : t('loadedOf', { n: loaded, total })}
     </div>
   )
 }

@@ -27,7 +27,6 @@ const messages = defineMessages({
     feature3: '验证码与链接 AI 自动提取',
     create: '创建邮箱',
     login: '登录邮箱',
-    help: '帮助',
     fetchAddressError: '邮箱地址凭证无效或邮箱不存在，也可能是网络异常，请稍后再试。',
     bindUserInfo: '你已登录用户账户，登录或创建的邮箱将自动绑定到当前用户。',
     pickFromUser: '从我的邮箱中选择',
@@ -47,7 +46,6 @@ const messages = defineMessages({
     feature3: 'AI extracts codes and links',
     create: 'Create',
     login: 'Log in',
-    help: 'Help',
     fetchAddressError: 'The address credential is invalid or the mailbox no longer exists (or the network failed). Please try again later.',
     bindUserInfo: 'You are signed in; mailboxes you log in to or create will be bound to your account.',
     pickFromUser: 'Pick from my mailboxes',
@@ -141,7 +139,7 @@ export function MailboxLanding() {
                 <InboxIcon className="size-6" />
               </div>
               <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
-              <p className="text-sm text-muted-foreground">{t('pleaseGetNewEmail')}</p>
+              <p className="text-sm text-muted-foreground">{t(canCreate ? 'pleaseGetNewEmail' : 'createDisabled')}</p>
             </div>
 
             {jwt && (
@@ -166,36 +164,33 @@ export function MailboxLanding() {
             ) : (
               <Card>
                 <CardContent>
-                  <Tabs defaultValue={canCreate ? 'create' : 'login'}>
-                    <TabsList className="mb-4 w-full">
-                      {canCreate && <TabsTrigger value="create">{t('create')}</TabsTrigger>}
-                      <TabsTrigger value="login">{t('login')}</TabsTrigger>
-                      <TabsTrigger value="help">{t('help')}</TabsTrigger>
-                    </TabsList>
-                    {canCreate && (
+                  {canCreate ? (
+                    <Tabs defaultValue="login">
+                      <TabsList className="mb-4 w-full">
+                        <TabsTrigger value="login">{t('login')}</TabsTrigger>
+                        <TabsTrigger value="create">{t('create')}</TabsTrigger>
+                      </TabsList>
+                      <TabsContent value="login">
+                        <AddressLoginForm />
+                      </TabsContent>
                       <TabsContent value="create">
                         <CreateAddressForm />
                       </TabsContent>
-                    )}
-                    <TabsContent value="login">
-                      <AddressLoginForm />
-                    </TabsContent>
-                    <TabsContent value="help" className="space-y-3 text-sm text-muted-foreground">
-                      <p>{t('pleaseGetNewEmail')}</p>
-                      {!canCreate && <p>{t('createDisabled')}</p>}
-                      {openSettings.adminContact && (
-                        <p>
-                          {t('adminContact')}
-                          <span
-                            className="font-medium text-foreground [&_a]:underline"
-                            dangerouslySetInnerHTML={{ __html: sanitizeHtml(openSettings.adminContact) }}
-                          />
-                        </p>
-                      )}
-                    </TabsContent>
-                  </Tabs>
+                    </Tabs>
+                  ) : (
+                    <AddressLoginForm />
+                  )}
                 </CardContent>
               </Card>
+            )}
+            {openSettings.adminContact && (
+              <p className="text-center text-sm text-muted-foreground lg:text-left">
+                {t('adminContact')}
+                <span
+                  className="font-medium text-foreground [&_a]:underline"
+                  dangerouslySetInnerHTML={{ __html: sanitizeHtml(openSettings.adminContact) }}
+                />
+              </p>
             )}
 
             {showUserMailboxes && !telegram && (

@@ -25,6 +25,8 @@ const messages = defineMessages({
     preferShowTextMailDesc: '打开邮件时优先显示纯文本正文。',
     previewLines: '列表正文预览行数',
     previewLinesDesc: '邮件列表中每封邮件显示的摘要行数。',
+    inboxShowTotal: '显示收件箱邮件总数',
+    inboxShowTotalDesc: '列表底部显示「已加载 n / 共 N 封」。每次打开和刷新收件箱都要把全部邮件数一遍，邮件多时会明显增加数据库读取。',
     off: '关闭',
     useUTCDate: '使用 UTC 时间',
     useUTCDateDesc: '以 UTC 而不是本地时区显示时间。',
@@ -49,6 +51,8 @@ const messages = defineMessages({
     preferShowTextMailDesc: 'Open mails in plain-text view.',
     previewLines: 'Preview lines in list',
     previewLinesDesc: 'Lines of body preview shown for each mail in the list.',
+    inboxShowTotal: 'Show the inbox total',
+    inboxShowTotalDesc: 'The list footer shows "n of N loaded". Every load and refresh then counts all mails of the address, which adds database reads on large inboxes.',
     off: 'Off',
     useUTCDate: 'Use UTC time',
     useUTCDateDesc: 'Show times in UTC instead of your local time zone.',
@@ -160,6 +164,14 @@ export default function PreferencesPage() {
               <ToggleGroupItem value="3">3</ToggleGroupItem>
             </ToggleGroup>
           </Field>
+          <FieldSeparator />
+          <SwitchRow
+            id="pref-inbox-total"
+            label={t('inboxShowTotal')}
+            description={t('inboxShowTotalDesc')}
+            checked={prefs.inboxShowTotal}
+            onChange={(v) => prefs.set({ inboxShowTotal: v })}
+          />
           <FieldSeparator />
           <SwitchRow
             id="pref-utc"

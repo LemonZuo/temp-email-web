@@ -214,7 +214,7 @@ function MailBody({
   const html = translation?.html ?? mail.message
   const processed = useMemo(() => {
     if (!html) return { html: '', blocked: 0 }
-    return blockRemoteContent(html, { allowRemoteImages: allow })
+    return blockRemoteContent(html, { allowRemoteImages: allow, preserveDirection: true })
   }, [html, allow])
 
   if (translation?.text !== undefined) {
@@ -239,7 +239,7 @@ function MailBody({
         </div>
       )}
       <div lang={translation?.language} className="contents">
-        <MailHtml html={processed.html} className={inPane ? READER_MAIL_FRAME : 'border'} />
+        <MailHtml html={processed.html} dir={processed.direction} className={inPane ? READER_MAIL_FRAME : 'border'} />
       </div>
     </div>
   )
