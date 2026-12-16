@@ -30,6 +30,13 @@ import { AddressCredentialDialog } from '@/components/common/address-credential-
 import { confirm } from '@/components/common/confirm'
 import { CopyButton } from '@/components/common/copy-button'
 import { Page, PageHeader, Section } from '@/components/common/page'
+import {
+  DEFAULT_ADDRESS_REGEX_SOURCE,
+  DEFAULT_RANDOM_NAME_LENGTH,
+  MAX_ADMIN_NAME_LENGTH,
+  generateRandomAddressName,
+  isValidAdminAddressName,
+} from '@/lib/admin-address-name'
 import { api } from '@/lib/api'
 import { EXPIRY_MODES, resolveExpiryPayload, type ExpiryMode } from '@/lib/expiry'
 import { errorMessage } from '@/lib/format'
@@ -48,11 +55,23 @@ const messages = defineMessages({
     singleMode: '单个创建',
     batchMode: '批量创建',
     enablePrefix: '启用前缀',
-    enablePrefixDesc: '在地址名前加上站点前缀 {prefix}',
+    enablePrefixDesc: '在地址名前加上前缀，默认用站点前缀 {prefix}',
+    enablePrefixDescCustom: '在地址名前加上自定义前缀',
+    customPrefix: '自定义前缀',
+    customPrefixTip: '留空时使用站点前缀。前缀和名称合计最多 30 位，字符须符合站点规则。',
+    customPrefixTipNoSite: '前缀和名称合计最多 30 位，字符须符合站点规则。',
+    nameMode: '地址名称',
+    manualName: '手动填写',
+    randomName: '随机生成',
+    randomLength: '随机地址位数（1–30）',
+    randomLengthTip: '随机地址只用小写字母。',
+    randomPlaceholder: '点「生成随机地址」',
+    randomNameUnavailable: '本次未能生成有效的随机地址。请重试，或修改前缀或位数。',
+    invalidCombinedName: '前缀和名称合计最多 30 位，字符须符合站点规则。',
     address: '邮箱地址',
     domain: '域名',
     namePlaceholder: '邮箱名称',
-    generateName: '生成随机名字',
+    generateName: '生成随机地址',
     subdomain: '子域名',
     normalSubdomain: '普通域名',
     enableRandomSubdomain: '启用随机子域名',
@@ -76,11 +95,11 @@ const messages = defineMessages({
     viewList: '地址列表',
     // batch
     batchCount: '批量数量（1–100）',
-    randomNameTip: '邮箱名称将随机生成。',
+    randomNameTip: '邮箱名称按上面的位数随机生成，同一批内不会重复。',
+    oneLetterLimit: '同一域名下，1 位随机字母最多只能创建 26 个邮箱。',
     createBatch: '批量创建',
     stop: '停止',
     batchValidation: '请选择域名并输入 1–100 的整数数量，自定义子域名不能为空。',
-    batchNameError: '配置的地址规范化规则无法生成有效的随机名称。',
     batchProgress: '已完成：{completed} / {requested}',
     batchStopped: '批量创建已停止',
     batchStoppedDesc: '中断的请求可能已创建邮箱，结果未知。仍可导出已确认成功的记录。',
@@ -103,11 +122,23 @@ const messages = defineMessages({
     singleMode: 'Single creation',
     batchMode: 'Batch creation',
     enablePrefix: 'Enable prefix',
-    enablePrefixDesc: 'Prepend the site prefix {prefix} to the name',
+    enablePrefixDesc: 'Prepend a prefix to the name; the site prefix {prefix} by default',
+    enablePrefixDescCustom: 'Prepend a custom prefix to the name',
+    customPrefix: 'Custom prefix',
+    customPrefixTip: 'Leave blank to use the site prefix. The prefix and name together follow the site’s character rules and can be up to 30 characters.',
+    customPrefixTipNoSite: 'The prefix and name together follow the site’s character rules and can be up to 30 characters.',
+    nameMode: 'Name',
+    manualName: 'Enter manually',
+    randomName: 'Random',
+    randomLength: 'Random address length (1–30)',
+    randomLengthTip: 'Random addresses use lowercase letters only.',
+    randomPlaceholder: 'Click "Generate random address"',
+    randomNameUnavailable: 'Could not generate a valid random address. Try again or change the prefix or length.',
+    invalidCombinedName: 'The prefix and name together must follow the site’s character rules and fit within 30 characters.',
     address: 'Email Address',
     domain: 'Domain',
     namePlaceholder: 'Mailbox name',
-    generateName: 'Generate Fake Name',
+    generateName: 'Generate random address',
     subdomain: 'Subdomain',
     normalSubdomain: 'Normal Domain',
     enableRandomSubdomain: 'Use Random Subdomain',
@@ -130,11 +161,11 @@ const messages = defineMessages({
     preview: 'Preview',
     viewList: 'Address list',
     batchCount: 'Batch count (1–100)',
-    randomNameTip: 'Mailbox names are generated randomly.',
+    randomNameTip: 'Names are random letters of the length above, never repeated within a batch.',
+    oneLetterLimit: 'With one-letter names on the same domain, at most 26 mailboxes can be created.',
     createBatch: 'Create batch',
     stop: 'Stop',
     batchValidation: 'Choose a domain and an integer count from 1 to 100. Custom subdomains cannot be empty.',
-    batchNameError: 'The configured address normalization cannot produce a valid random name.',
     batchProgress: 'Completed: {completed} / {requested}',
     batchStopped: 'Batch stopped',
     batchStoppedDesc:
@@ -162,12 +193,6 @@ const EXPIRY_KEYS: Record<ExpiryMode, keyof typeof messages.zh> = {
   custom: 'expiryCustom',
 }
 
-const ADJECTIVES = ['quick', 'lazy', 'happy', 'brave', 'calm', 'eager', 'fancy', 'gentle', 'jolly', 'kind', 'lucky', 'mighty', 'proud', 'silly', 'sunny', 'witty', 'bold', 'cool', 'swift', 'quiet']
-const FIRST_NAMES = ['alex', 'sam', 'jordan', 'taylor', 'morgan', 'casey', 'riley', 'jamie', 'avery', 'quinn', 'drew', 'blake', 'harper', 'logan', 'reese', 'skyler', 'emery', 'rowan', 'parker', 'sage']
-const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)]
-
-const BATCH_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789'
-
 type NewAddressResponse = { jwt: string; password?: string; address?: string }
 type SubdomainMode = 'normal' | 'random' | 'custom'
 
@@ -178,6 +203,11 @@ export default function CreateAccountPage() {
 
   const [mode, setMode] = useState<'single' | 'batch'>('single')
   const [enablePrefix, setEnablePrefix] = useState(true)
+  const [customPrefix, setCustomPrefix] = useState('')
+  const [nameMode, setNameMode] = useState<'manual' | 'random'>('manual')
+  const [randomLength, setRandomLength] = useState(String(DEFAULT_RANDOM_NAME_LENGTH))
+  // The random name and the length / prefix / rule it was generated for; stale once those change
+  const [generated, setGenerated] = useState({ name: '', key: '' })
   const [name, setName] = useState('')
   const [domainChoice, setDomain] = useState('')
   const [subdomainChoice, setSubdomainMode] = useState<SubdomainMode>('normal')
@@ -188,7 +218,7 @@ export default function CreateAccountPage() {
   const [created, setCreated] = useState<{ address: string; jwt: string; password: string } | null>(null)
 
   // batch state
-  const [batchCount, setBatchCount] = useState('10')
+  const [batchCount, setBatchCount] = useState('5')
   const [batchRows, setBatchRows] = useState<BatchCredentialRow[]>([])
   const [batchRequested, setBatchRequested] = useState(0)
   const [batchCompleted, setBatchCompleted] = useState(0)
@@ -207,13 +237,14 @@ export default function CreateAccountPage() {
 
   const busy = creating || batchRunning
 
-  const addressRegex = useMemo(() => {
+  // `customRegex`: the site configured its own rule, so prefix characters are left to it
+  const { addressRegex, customRegex } = useMemo(() => {
     try {
-      if (openSettings.addressRegex) return new RegExp(openSettings.addressRegex, 'g')
+      if (openSettings.addressRegex) return { addressRegex: new RegExp(openSettings.addressRegex, 'g'), customRegex: true }
     } catch (error) {
       console.error(`Invalid addressRegex: ${openSettings.addressRegex}`, error)
     }
-    return /[^a-z0-9]/g
+    return { addressRegex: new RegExp(DEFAULT_ADDRESS_REGEX_SOURCE, 'g'), customRegex: false }
   }, [openSettings.addressRegex])
 
   // Default to the first domain; random/custom subdomains only apply to allowed domains
@@ -226,29 +257,68 @@ export default function CreateAccountPage() {
   const expiryEnabled = openSettings.enableAddressExpiry
   const customExpiryMs = customExpiry ? new Date(customExpiry).getTime() : null
   const invalidExpiry = expiryEnabled && expiryMode === 'custom' && resolveExpiryPayload('custom', customExpiryMs) === null
-  const showPrefix = !!openSettings.prefix && enablePrefix
   const parsedCount = Number(batchCount)
   const validBatchCount = batchCount.trim() !== '' && Number.isInteger(parsedCount) && parsedCount >= 1 && parsedCount <= 100
 
+  // A custom prefix is sent as part of the name (with `enablePrefix` off); empty uses the site prefix
+  const normalizePrefix = (value: string) => value.trim().toLowerCase()
+  const activeCustomPrefix = enablePrefix ? normalizePrefix(customPrefix) : ''
+  const sitePrefixShown = enablePrefix && !activeCustomPrefix ? openSettings.prefix || '' : ''
+  const isPrefixInvalid = (prefix: string) =>
+    prefix.length >= MAX_ADMIN_NAME_LENGTH || (!customRegex && prefix.replace(addressRegex, '') !== prefix)
+  const invalidPrefix = isPrefixInvalid(activeCustomPrefix)
+
+  const isSingleRandom = mode === 'single' && nameMode === 'random'
+  const usesRandomName = mode === 'batch' || isSingleRandom
+  const parsedLength = Number(randomLength)
+  const validLength = randomLength.trim() !== '' && Number.isInteger(parsedLength) && parsedLength >= 1 && parsedLength <= MAX_ADMIN_NAME_LENGTH
+  const combinedTooLong = usesRandomName && validLength && activeCustomPrefix.length + parsedLength > MAX_ADMIN_NAME_LENGTH
+  const invalidRandomLength = usesRandomName && (!validLength || combinedTooLong)
+
+  const generatorKey = (length: number, prefix: string) => `${length}|${prefix}|${addressRegex.source}`
+  const generatedName = generated.key === generatorKey(parsedLength, activeCustomPrefix) ? generated.name : ''
+  const selectedName = isSingleRandom ? generatedName : name
+  const trimmedName = selectedName.trim()
+  const nameForRequest = activeCustomPrefix ? activeCustomPrefix + (customRegex ? trimmedName : trimmedName.toLowerCase()) : selectedName
+  const invalidCombinedName =
+    mode === 'single' && !!activeCustomPrefix && !!trimmedName && !isValidAdminAddressName(nameForRequest, addressRegex)
+  const exceedsNameCapacity = parsedLength === 1 && subdomainMode !== 'random' && validBatchCount && parsedCount > 26
+
   const baseBody = () => ({
-    enablePrefix,
+    enablePrefix: enablePrefix && !activeCustomPrefix,
     enableRandomSubdomain: subdomainMode === 'random',
     domain: effectiveDomain,
   })
 
-  const generateName = () => {
-    let generated = `${pick(FIRST_NAMES)}.${pick(ADJECTIVES)}${Math.floor(Math.random() * 1000)}`
-      .toLowerCase()
-      .replace(/\.{2,}/g, '.')
-      .replace(addressRegex, '')
-    if (generated.length > openSettings.maxAddressLen) generated = generated.slice(0, openSettings.maxAddressLen)
-    setName(generated)
+  /** New random name for the given length / prefix; `report` shows an error when none could be made. */
+  const generateName = (length = parsedLength, prefix = activeCustomPrefix, report = true) => {
+    const valid = Number.isInteger(length) && length >= 1 && prefix.length + length <= MAX_ADMIN_NAME_LENGTH && !isPrefixInvalid(prefix)
+    const next = valid ? generateRandomAddressName(length, addressRegex, prefix) : ''
+    setGenerated({ name: next, key: generatorKey(length, prefix) })
+    if (!next && report) toast.error(t('randomNameUnavailable'))
+  }
+  // Switching to random or changing what it depends on draws a new name right away (quietly when inputs are invalid)
+  const changeNameMode = (value: 'manual' | 'random') => {
+    setNameMode(value)
+    if (value === 'random') generateName(parsedLength, activeCustomPrefix, false)
+  }
+  const changeRandomLength = (value: string) => {
+    setRandomLength(value)
+    if (isSingleRandom) generateName(Number(value), activeCustomPrefix, false)
+  }
+  const changeCustomPrefix = (value: string) => {
+    setCustomPrefix(value)
+    if (isSingleRandom) generateName(parsedLength, normalizePrefix(value), false)
+  }
+  const changeEnablePrefix = (value: boolean) => {
+    setEnablePrefix(value)
+    if (isSingleRandom) generateName(parsedLength, value ? normalizePrefix(customPrefix) : '', false)
   }
 
   const createSingle = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (busy) return
-    if (!name || invalidDomain) return toast.error(t('fillInAllFields'))
+    if (busy || invalidPrefix || invalidRandomLength || invalidCombinedName) return
+    if (!trimmedName || invalidDomain) return toast.error(t('fillInAllFields'))
     let expiryPayload: ReturnType<typeof resolveExpiryPayload> = {}
     if (expiryEnabled) {
       expiryPayload = resolveExpiryPayload(expiryMode, customExpiryMs)
@@ -256,7 +326,7 @@ export default function CreateAccountPage() {
     }
     setCreating(true)
     try {
-      const res = await api.post<NewAddressResponse>('/admin/new_address', { ...baseBody(), name, ...expiryPayload })
+      const res = await api.post<NewAddressResponse>('/admin/new_address', { ...baseBody(), name: nameForRequest, ...expiryPayload })
       toast.success(t('successTip'))
       setCreated({ address: res.address || '', jwt: res.jwt, password: res.password || '' })
     } catch (error) {
@@ -268,7 +338,7 @@ export default function CreateAccountPage() {
 
   const createBatch = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (busy) return
+    if (busy || invalidPrefix || invalidRandomLength || exceedsNameCapacity) return
     if (!validBatchCount || invalidDomain) return toast.error(t('batchValidation'))
     const body: Record<string, unknown> = baseBody()
     // Custom expiry is re-validated before every request: it must stay in the future.
@@ -286,7 +356,10 @@ export default function CreateAccountPage() {
       !customExpiresAt || Math.floor(Date.parse(customExpiresAt) / 1000) > Math.floor(Date.now() / 1000)
 
     const count = parsedCount
-    const normalization = addressRegex
+    const length = parsedLength
+    const prefix = activeCustomPrefix
+    // Names repeat across a random subdomain without clashing; on one domain each must be new
+    const usedNames = subdomainMode === 'random' ? undefined : new Set<string>()
     stopRef.current = false
     setBatchRequested(count)
     setBatchCompleted(0)
@@ -296,10 +369,10 @@ export default function CreateAccountPage() {
       for (let i = 0; i < count; i++) {
         if (stopRef.current || !mountedRef.current) break
         if (!expiryStillValid()) throw new Error(t('invalidExpiryDateTime'))
-        const random = Array.from(crypto.getRandomValues(new Uint8Array(30)), (byte) => BATCH_ALPHABET[byte % BATCH_ALPHABET.length]).join('')
-        const batchName = random.replace(normalization, '').slice(0, 30)
-        if (!batchName || !/^[a-z0-9]{1,30}$/.test(batchName)) throw new Error(t('batchNameError'))
-        const res = await api.post<NewAddressResponse>('/admin/new_address', { ...body, name: batchName })
+        const batchName = generateRandomAddressName(length, addressRegex, prefix, usedNames)
+        if (!batchName) throw new Error(t('randomNameUnavailable'))
+        const res = await api.post<NewAddressResponse>('/admin/new_address', { ...body, name: prefix + batchName })
+        usedNames?.add(batchName)
         if (!mountedRef.current) break
         setBatchRows((rows) => [...rows, { address: res.address || '', jwt: res.jwt }])
         setBatchCompleted((n) => n + 1)
@@ -353,51 +426,134 @@ export default function CreateAccountPage() {
         <Section className="mt-4" title={t('options')}>
           <form onSubmit={mode === 'single' ? createSingle : createBatch}>
             <FieldGroup>
-              {openSettings.prefix && (
-                <Field orientation="horizontal">
-                  <FieldContent>
-                    <FieldLabel htmlFor="admin-enable-prefix">{t('enablePrefix')}</FieldLabel>
-                    <FieldDescription>{t('enablePrefixDesc', { prefix: openSettings.prefix })}</FieldDescription>
-                  </FieldContent>
-                  <Switch id="admin-enable-prefix" checked={enablePrefix} onCheckedChange={setEnablePrefix} disabled={busy} />
+              <Field orientation="horizontal">
+                <FieldContent>
+                  <FieldLabel htmlFor="admin-enable-prefix">{t('enablePrefix')}</FieldLabel>
+                  <FieldDescription>
+                    {openSettings.prefix ? t('enablePrefixDesc', { prefix: openSettings.prefix }) : t('enablePrefixDescCustom')}
+                  </FieldDescription>
+                </FieldContent>
+                <Switch id="admin-enable-prefix" checked={enablePrefix} onCheckedChange={changeEnablePrefix} disabled={busy} />
+              </Field>
+              {enablePrefix && (
+                <Field data-invalid={invalidPrefix || undefined}>
+                  <FieldLabel htmlFor="admin-custom-prefix">{t('customPrefix')}</FieldLabel>
+                  <Input
+                    id="admin-custom-prefix"
+                    value={customPrefix}
+                    disabled={busy}
+                    placeholder={openSettings.prefix}
+                    aria-invalid={invalidPrefix || undefined}
+                    autoComplete="off"
+                    className="sm:w-64"
+                    onChange={(e) => changeCustomPrefix(e.target.value)}
+                  />
+                  <FieldDescription className={invalidPrefix ? 'text-destructive' : undefined}>{t(openSettings.prefix ? 'customPrefixTip' : 'customPrefixTipNoSite')}</FieldDescription>
                 </Field>
               )}
 
-              <Field>
+              {mode === 'single' && (
+                <Field>
+                  <FieldLabel>{t('nameMode')}</FieldLabel>
+                  <RadioGroup
+                    value={nameMode}
+                    onValueChange={(v) => changeNameMode(v as 'manual' | 'random')}
+                    className="flex flex-wrap gap-4"
+                    disabled={busy}
+                  >
+                    {(['manual', 'random'] as const).map((m) => (
+                      <div key={m} className="flex items-center gap-2">
+                        <RadioGroupItem value={m} id={`admin-name-${m}`} />
+                        <Label htmlFor={`admin-name-${m}`} className="font-normal">
+                          {t(m === 'manual' ? 'manualName' : 'randomName')}
+                        </Label>
+                      </div>
+                    ))}
+                  </RadioGroup>
+                </Field>
+              )}
+
+              {usesRandomName && (
+                <Field data-invalid={invalidRandomLength || undefined}>
+                  <FieldLabel htmlFor="admin-random-length">{t('randomLength')}</FieldLabel>
+                  <Input
+                    id="admin-random-length"
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={MAX_ADMIN_NAME_LENGTH}
+                    step={1}
+                    value={randomLength}
+                    disabled={busy}
+                    aria-invalid={invalidRandomLength || undefined}
+                    className="sm:w-48"
+                    onChange={(e) => changeRandomLength(e.target.value)}
+                  />
+                  <FieldDescription className={invalidRandomLength ? 'text-destructive' : undefined}>
+                    {combinedTooLong ? t('invalidCombinedName') : t('randomLengthTip')}
+                  </FieldDescription>
+                </Field>
+              )}
+
+              <Field data-invalid={invalidCombinedName || undefined}>
                 <div className="flex items-center justify-between gap-2">
-                  <FieldLabel htmlFor={mode === 'single' ? 'admin-new-name' : 'admin-new-domain'}>
-                    {mode === 'single' ? t('address') : t('domain')}
-                  </FieldLabel>
-                  {mode === 'single' && (
-                    <Button type="button" variant="ghost" size="xs" onClick={generateName} disabled={busy}>
+                  <FieldLabel htmlFor="admin-new-name">{t('address')}</FieldLabel>
+                  {isSingleRandom && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      onClick={() => generateName()}
+                      disabled={busy || invalidRandomLength || invalidPrefix}
+                    >
                       <DicesIcon />
                       {t('generateName')}
                     </Button>
                   )}
                 </div>
                 <div className="flex flex-col gap-2 sm:flex-row">
-                  {mode === 'single' && (
-                    <InputGroup className="sm:flex-1">
-                      {showPrefix && (
-                        <InputGroupAddon>
-                          <InputGroupText>{openSettings.prefix}</InputGroupText>
-                        </InputGroupAddon>
-                      )}
+                  <InputGroup className="sm:flex-1">
+                    {(activeCustomPrefix || sitePrefixShown) && (
+                      <InputGroupAddon>
+                        <InputGroupText className="max-w-32 truncate" title={activeCustomPrefix || sitePrefixShown}>
+                          {activeCustomPrefix || sitePrefixShown}
+                        </InputGroupText>
+                      </InputGroupAddon>
+                    )}
+                    {mode === 'batch' ? (
+                      <InputGroupInput
+                        id="admin-new-name"
+                        readOnly
+                        tabIndex={-1}
+                        value={validLength ? 'X'.repeat(parsedLength) : ''}
+                        className="font-mono text-muted-foreground"
+                      />
+                    ) : isSingleRandom ? (
+                      <InputGroupInput
+                        id="admin-new-name"
+                        readOnly
+                        value={generatedName}
+                        disabled={busy}
+                        placeholder={t('randomPlaceholder')}
+                        className="font-mono"
+                      />
+                    ) : (
                       <InputGroupInput
                         id="admin-new-name"
                         value={name}
                         disabled={busy}
                         placeholder={t('namePlaceholder')}
+                        aria-invalid={invalidCombinedName || undefined}
                         onChange={(e) => setName(e.target.value)}
                         autoComplete="off"
                       />
-                      <InputGroupAddon align="inline-end">
-                        <InputGroupText>@</InputGroupText>
-                      </InputGroupAddon>
-                    </InputGroup>
-                  )}
+                    )}
+                    <InputGroupAddon align="inline-end">
+                      <InputGroupText>@</InputGroupText>
+                    </InputGroupAddon>
+                  </InputGroup>
                   <Select value={domain} onValueChange={setDomain} disabled={busy}>
-                    <SelectTrigger id="admin-new-domain" className={mode === 'single' ? 'w-full sm:w-auto sm:min-w-48' : 'w-full'}>
+                    <SelectTrigger id="admin-new-domain" aria-label={t('domain')} className="w-full sm:w-auto sm:min-w-48">
                       <SelectValue placeholder={t('domain')} />
                     </SelectTrigger>
                     <SelectContent>
@@ -409,6 +565,7 @@ export default function CreateAccountPage() {
                     </SelectContent>
                   </Select>
                 </div>
+                {invalidCombinedName && <FieldDescription className="text-destructive">{t('invalidCombinedName')}</FieldDescription>}
               </Field>
 
               {canRandomSubdomain && (
@@ -483,23 +640,29 @@ export default function CreateAccountPage() {
               <FieldSeparator />
 
               <TabsContent value="single" className="grid gap-4">
-                {name && domain && (
+                {trimmedName && domain && (
                   <p className="truncate rounded-lg bg-muted/60 px-3 py-2 text-sm">
                     <span className="text-muted-foreground">{t('preview')}: </span>
                     <span className="font-mono font-medium">
-                      {showPrefix && openSettings.prefix}
-                      {name}@{subdomainMode === 'random' ? `*.${domain}` : effectiveDomain}
+                      {sitePrefixShown}
+                      {nameForRequest}@{subdomainMode === 'random' ? `*.${domain}` : effectiveDomain}
                     </span>
                   </p>
                 )}
-                <Button type="submit" className="w-full" disabled={busy || !name || invalidDomain || invalidExpiry}>
+                <Button
+                  type="submit"
+                  className="w-full"
+                  disabled={
+                    busy || !trimmedName || invalidDomain || invalidExpiry || invalidPrefix || invalidRandomLength || invalidCombinedName
+                  }
+                >
                   {creating ? <Spinner /> : <MailPlusIcon />}
                   {t('createEmailAddress')}
                 </Button>
               </TabsContent>
 
               <TabsContent value="batch" className="grid gap-4">
-                <Field data-invalid={!validBatchCount || undefined}>
+                <Field data-invalid={!validBatchCount || exceedsNameCapacity || undefined}>
                   <FieldLabel htmlFor="admin-batch-count">{t('batchCount')}</FieldLabel>
                   <Input
                     id="admin-batch-count"
@@ -510,13 +673,21 @@ export default function CreateAccountPage() {
                     step={1}
                     value={batchCount}
                     disabled={busy}
-                    aria-invalid={!validBatchCount || undefined}
+                    aria-invalid={!validBatchCount || exceedsNameCapacity || undefined}
                     onChange={(e) => setBatchCount(e.target.value)}
                   />
-                  <FieldDescription>{t('randomNameTip')}</FieldDescription>
+                  <FieldDescription className={exceedsNameCapacity ? 'text-destructive' : undefined}>
+                    {t(exceedsNameCapacity ? 'oneLetterLimit' : 'randomNameTip')}
+                  </FieldDescription>
                 </Field>
                 <div className="flex gap-2">
-                  <Button type="submit" className="flex-1" disabled={busy || !validBatchCount || invalidDomain || invalidExpiry}>
+                  <Button
+                    type="submit"
+                    className="flex-1"
+                    disabled={
+                      busy || !validBatchCount || invalidDomain || invalidExpiry || invalidPrefix || invalidRandomLength || exceedsNameCapacity
+                    }
+                  >
                     {batchRunning ? <Spinner /> : <MailPlusIcon />}
                     {t('createBatch')}
                   </Button>

@@ -155,10 +155,10 @@ const PRESETS: Preset[] = [
     doc: 'https://github.com/Finb/Bark',
     settings: {
       enabled: true,
-      url: 'https://api.day.app/YOUR_KEY',
+      url: 'https://api.day.app/push',
       method: 'POST',
       headers: JSON_HEADERS,
-      body: json({ title: '${subject}', body: 'From: ${from}\nTo: ${to}\n\n${parsedText}', group: 'email' }),
+      body: json({ device_key: 'YOUR_KEY', title: '${subject}', body: 'From: ${from}\nTo: ${to}', url: '${url}', group: 'email' }),
     },
   },
   {

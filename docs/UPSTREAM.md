@@ -63,8 +63,15 @@ Upstream commits after the baseline that were reviewed. Fill in a row for every 
 | `bb21347` | feat: complete localization across eleven languages (#1293) | Upstream locales / docs; this repo has zh / en. |
 | `377b8b5` | feat: make inbox totals optional to reduce D1 reads (#1294) | Ported: the mailbox inbox requests `/api/mails?...&pagination=simple` (`{ results, hasMore }`, no count query) unless Preferences > Reading "显示收件箱邮件总数" (`inboxShowTotal`, off by default) is on. `useInfiniteList` takes either response; without a count the footer reads "已加载 n 封" until the end is reached. Admin / user center lists still count. An older worker ignores the parameter and the count path is used. |
 | `c1ad9b2` | fix: clarify the inbox pagination setting (#1295) | Wording of the upstream setting; ours is "显示收件箱邮件总数" (infinite list, no pages). |
+| `a5f3db6` | docs: add an AI agent deployment prompt (#1297) | Docs only. |
+| `ecc8c4d` | fix: continue Telegram mail pushes after a delivery failure (#1296) | Worker only; Telegram is not configured on this site. |
+| `e08c14c` | fix: block SSRF via user-configured webhook URLs (#1298) | Worker only: saving a webhook URL that points at a private / internal address now fails; the webhook pages show the worker's error as usual. |
+| `eb0d6ea` | feat: improve Bark webhook preset to POST /push with device_key in body (#1299) | Ported: Bark preset posts to `https://api.day.app/push` with `device_key`, title, from / to and `${url}` (empty unless the worker sets `FRONTEND_URL`). |
+| `8289fb9` | fix: allow custom mail model proxying without a global fetch flag (#1301) | Browser-configured models (not ported). |
+| `27c89c9` | fix: let allowlisted mailboxes override the site model (#1302) | Browser-configured models (not ported): with `ENABLE_CUSTOM_MAIL_PROCESSING` a mailbox may now use its own model even when the site model is available. Still off on this site. |
+| `4b15104` | feat: configure random address length and prefixes for admin mailbox creation (#1303) | Ported in admin "创建地址": the prefix switch always shows and takes a custom prefix (sent inside `name` with `enablePrefix: false`; blank uses the site prefix); single creation picks a typed or a random name; random names are letters of a set length (1–30, default 5, `src/lib/admin-address-name.ts`), unique within a batch (at most 26 one-letter names per domain); default batch count 5. The old fake-name generator is gone. Frontend only. |
 
-**Last synced / 最近同步到:** `c1ad9b2` (2026-12-10)
+**Last synced / 最近同步到:** `4b15104` (2026-12-16)
 
 ## How to sync / 同步方法
 
@@ -72,9 +79,9 @@ Upstream commits after the baseline that were reviewed. Fill in a row for every 
 cd ../cloudflare_temp_email
 git fetch origin
 # Commits since the last synced one that may affect the frontend
-git log --oneline c1ad9b2..origin/main -- frontend/ worker/src/ db/
+git log --oneline 4b15104..origin/main -- frontend/ worker/src/ db/
 # API-level changes (request fields, responses, routes)
-git diff c1ad9b2 origin/main -- worker/src | grep -E "^[+-].*(c\.req\.(json|query)|c\.json\(|\.(get|post|put|delete)\(')"
+git diff 4b15104 origin/main -- worker/src | grep -E "^[+-].*(c\.req\.(json|query)|c\.json\(|\.(get|post|put|delete)\(')"
 ```
 
 Port relevant changes, add rows to the table above and update "Last synced".
@@ -89,3 +96,4 @@ Port relevant changes, add rows to the table above and update "Last synced".
 | 2026-12-05 | `v1.15.0` | `ddf4572` (DB schema `v0.0.12`, raw mail chunks) |
 | 2026-12-07 | `v1.15.0` | `6a28168` (KV namespace bound) |
 | 2026-12-10 | `v1.16.0` | `c1ad9b2` |
+| 2026-12-14 | `v1.16.0` | `27c89c9` (weekly fork sync) |
