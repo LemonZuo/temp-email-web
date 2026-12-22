@@ -70,8 +70,20 @@ Upstream commits after the baseline that were reviewed. Fill in a row for every 
 | `8289fb9` | fix: allow custom mail model proxying without a global fetch flag (#1301) | Browser-configured models (not ported). |
 | `27c89c9` | fix: let allowlisted mailboxes override the site model (#1302) | Browser-configured models (not ported): with `ENABLE_CUSTOM_MAIL_PROCESSING` a mailbox may now use its own model even when the site model is available. Still off on this site. |
 | `4b15104` | feat: configure random address length and prefixes for admin mailbox creation (#1303) | Ported in admin "创建地址": the prefix switch always shows and takes a custom prefix (sent inside `name` with `enablePrefix: false`; blank uses the site prefix); single creation picks a typed or a random name; random names are letters of a set length (1–30, default 5, `src/lib/admin-address-name.ts`), unique within a batch (at most 26 one-letter names per domain); default batch count 5. The old fake-name generator is gone. Frontend only. |
+| `3c9e1e2` | feat: add optional Miuix 3-pane frontend in miuix_frontend (#1305) | A separate optional frontend (`miuix_frontend/`); nothing to port. |
+| `9d1b28a` | docs: add a Cloudflare Pages deployment guide for the Miuix frontend (#1307) | Docs only. |
+| `0b09be0` | feat: add Vietnamese (vi) locale (#1306) | Interface locale not ported (zh / en here). The worker accepts `vi` as a translation target: added "Tiếng Việt" to `TRANSLATION_LANGUAGES`. |
+| `ef563dc` | test: cover Vietnamese menu navigation and update changelogs (#1310) | Tests only. |
+| `2f961f9` | fix: trim mailbox credentials before login (#1312) | Already trimmed here; a whitespace-only email in password login is now rejected before the request. |
+| `d9f323b` | docs: protect local mailbox credentials and pin tested mail parsers (#1311) | Upstream agent skill docs only. |
+| `40d34ed` | fix: rate limit password logins and use timing-safe comparisons (#1313) | Worker only. The login rate limit needs the `RATE_LIMITER` binding (not configured on this site). |
+| `a102313` | fix: send the full certificate chain on IMAP STARTTLS (#1315) | SMTP / IMAP proxy only. |
+| `54a7168` | fix(imap): stop logging IMAP passwords (#1318) | SMTP / IMAP proxy only. |
+| `45e79bb` | fix(imap): hash plaintext address passwords before backend login (#1319) | SMTP / IMAP proxy only. |
+| `36557c4` | docs: list core email features from GitHub About in the READMEs (#1320) | Docs only. |
+| `74c21cc` | fix: refresh Turnstile after failed mailbox creation (#1321) | The create form already refreshed Turnstile after a failure; it now also stays disabled until the widget has a token. |
 
-**Last synced / 最近同步到:** `4b15104` (2026-12-16)
+**Last synced / 最近同步到:** `74c21cc` (2026-12-22)
 
 ## How to sync / 同步方法
 
@@ -79,9 +91,9 @@ Upstream commits after the baseline that were reviewed. Fill in a row for every 
 cd ../cloudflare_temp_email
 git fetch origin
 # Commits since the last synced one that may affect the frontend
-git log --oneline 4b15104..origin/main -- frontend/ worker/src/ db/
+git log --oneline 74c21cc..origin/main -- frontend/ worker/src/ db/
 # API-level changes (request fields, responses, routes)
-git diff 4b15104 origin/main -- worker/src | grep -E "^[+-].*(c\.req\.(json|query)|c\.json\(|\.(get|post|put|delete)\(')"
+git diff 74c21cc origin/main -- worker/src | grep -E "^[+-].*(c\.req\.(json|query)|c\.json\(|\.(get|post|put|delete)\(')"
 ```
 
 Port relevant changes, add rows to the table above and update "Last synced".
@@ -97,3 +109,4 @@ Port relevant changes, add rows to the table above and update "Last synced".
 | 2026-12-07 | `v1.15.0` | `6a28168` (KV namespace bound) |
 | 2026-12-10 | `v1.16.0` | `c1ad9b2` |
 | 2026-12-14 | `v1.16.0` | `27c89c9` (weekly fork sync) |
+| 2026-12-21 | `v1.16.0` | `36557c4` (weekly fork sync) |

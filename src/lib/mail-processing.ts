@@ -19,6 +19,7 @@ export const TRANSLATION_LANGUAGES = [
   { value: 'de', label: 'Deutsch' },
   { value: 'es', label: 'Español' },
   { value: 'pt-br', label: 'Português (Brasil)' },
+  { value: 'vi', label: 'Tiếng Việt' },
 ] as const
 
 export type MailSummary = { text: string; language: string }

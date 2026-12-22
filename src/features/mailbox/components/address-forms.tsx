@@ -146,7 +146,7 @@ export function AddressLoginForm({ onSuccess }: { onSuccess?: (result: AddressLo
     setLoading(true)
     try {
       if (method === 'password') {
-        if (!email || !password) {
+        if (!email.trim() || !password) {
           toast.error(t('emailPasswordRequired'))
           return
         }
@@ -471,6 +471,8 @@ export function CreateAddressForm({
           disabled={
             loading ||
             !domain ||
+            // Turnstile tokens are single-use: wait for the widget (it is refreshed after a failed attempt)
+            (!!openSettings.cfTurnstileSiteKey && !cfToken) ||
             (subdomainMode === 'custom' && !customSubdomain.trim()) ||
             (expiryEnabled && expiryMode === 'custom' && !customExpiry)
           }
