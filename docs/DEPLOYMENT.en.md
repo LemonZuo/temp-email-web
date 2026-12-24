@@ -103,6 +103,9 @@ tag.
 - **Open the site**: the landing page should show the site title and mail domains configured on the backend. If it
   fails to load them, `VITE_API_BASE` is almost certainly wrong.
 - **Backend `FRONTEND_URL`**: set it to the frontend URL; mail links in webhook payloads are built from it.
+- **New mail notifications** (optional): set `ENABLE_WEB_PUSH = true`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT`
+  on the backend and upgrade its database to `v0.0.13`. Generate the keys with `npx web-push generate-vapid-keys`; after
+  replacing them, devices have to turn notifications on again. The frontend must be served over HTTPS.
 - **Turnstile**: if the backend uses it, add the frontend domain to the Turnstile widget's hostname list.
 - **OAuth2**: the redirect URL is `https://<frontend domain>/user/oauth2/callback`. Update it in the admin console's
   *OAuth2* settings and with each provider.

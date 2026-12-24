@@ -82,8 +82,15 @@ Upstream commits after the baseline that were reviewed. Fill in a row for every 
 | `45e79bb` | fix(imap): hash plaintext address passwords before backend login (#1319) | SMTP / IMAP proxy only. |
 | `36557c4` | docs: list core email features from GitHub About in the READMEs (#1320) | Docs only. |
 | `74c21cc` | fix: refresh Turnstile after failed mailbox creation (#1321) | The create form already refreshed Turnstile after a failure; it now also stays disabled until the widget has a token. |
+| `2d659f22` | docs: link to Cloudflare email sending options in the SMTP/IMAP proxy guide (#1324) | Docs only. |
+| `ed17c685` | feat: add verification sender and mail provider fallbacks (#1322) | Ported: admin "用户设置" has "备用验证码发件人" (`fallbackEmailSenders`, shown while mail verification is on; saving without it used to reset the list). `SEND_MAIL_FALLBACK_PROVIDERS` is worker config only. |
+| `892dbd31` | fix: use the allowlist dropdown for fallback verification senders (#1325) | Same field; ours is the existing `StringListInput`, malformed addresses are marked before saving. |
+| `14a83bb7` | feat: add optional AI review for outgoing user mail (#1326) | Worker switch, off by default; not enabled on this site. |
+| `e03b67f3` | fix: log original mail errors before fallback and on direct sends (#1327) | Worker logging only. |
+| `2a8928ca` | feat: add opt-in Web Push notifications for new mail (#1300) | Ported (`src/lib/web-push.ts`, `public/web-push.js`): "新邮件通知" switch in "账户与安全", shown when `/open_api/settings` returns `webPushPublicKey`. Same `webPushBindings` storage as upstream. Differences: the service worker is registered only when the user turns it on; a refused request says why; clicking a notification of another mailbox switches to it; removing a local mailbox also turns its notifications off. Web app manifest and icons added (iOS needs them). Needs DB `v0.0.13` and the VAPID settings. |
+| `ccf4c8cf` | fix: keep mailbox logout available and separate Telegram from Web Push (#1328) | Same behaviour here: leaving is immediate and the binding is cancelled in the background with the mailbox's own JWT; only a failure shows a warning. Hidden in the Telegram Mini App. |
 
-**Last synced / 最近同步到:** `74c21cc` (2026-12-22)
+**Last synced / 最近同步到:** `ccf4c8cf` (2026-12-24)
 
 ## How to sync / 同步方法
 
@@ -91,9 +98,9 @@ Upstream commits after the baseline that were reviewed. Fill in a row for every 
 cd ../cloudflare_temp_email
 git fetch origin
 # Commits since the last synced one that may affect the frontend
-git log --oneline 74c21cc..origin/main -- frontend/ worker/src/ db/
+git log --oneline ccf4c8cf..origin/main -- frontend/ worker/src/ db/
 # API-level changes (request fields, responses, routes)
-git diff 74c21cc origin/main -- worker/src | grep -E "^[+-].*(c\.req\.(json|query)|c\.json\(|\.(get|post|put|delete)\(')"
+git diff ccf4c8cf origin/main -- worker/src | grep -E "^[+-].*(c\.req\.(json|query)|c\.json\(|\.(get|post|put|delete)\(')"
 ```
 
 Port relevant changes, add rows to the table above and update "Last synced".

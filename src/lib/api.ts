@@ -30,6 +30,8 @@ export type ApiOptions = {
   body?: unknown
   /** Override the user JWT for this request (used when verifying a refreshed token). */
   userJwt?: string
+  /** Send this request as another mailbox than the current one (e.g. while leaving it). */
+  addressJwt?: string
   signal?: AbortSignal
   /** Milliseconds before the request is aborted (default 30s). */
   timeout?: number
@@ -57,7 +59,7 @@ const buildHeaders = async (options: ApiOptions, accessTokenOverride?: string | 
   if (siteAuth) headers['x-custom-auth'] = siteAuth
   const adminAuth = safeHeaderValue(auth.adminAuth)
   if (adminAuth) headers['x-admin-auth'] = adminAuth
-  const bearer = safeBearerHeader(auth.jwt)
+  const bearer = safeBearerHeader(options.addressJwt ?? auth.jwt)
   if (bearer) headers['Authorization'] = bearer
   return headers
 }

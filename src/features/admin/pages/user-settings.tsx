@@ -24,6 +24,9 @@ const messages = defineMessages({
     enableMailVerify: '启用邮件验证',
     enableMailVerifyDesc: '发送地址必须是系统中能有余额且能正常发送邮件的地址。',
     verifyMailSender: '验证邮件发送地址',
+    fallbackEmailSenders: '备用验证码发件人',
+    fallbackEmailSendersDesc: '上面的地址发送失败时，按顺序改用这些地址。必须是本站域名下的地址，输入后按回车添加。',
+    fallbackEmailSendersInvalid: '备用验证码发件人的地址格式不正确：{items}',
     enableMailAllowList: '启用邮件地址白名单',
     enableMailAllowListDesc: '仅允许以下域名的邮箱注册，可手动输入, 回车增加。',
     mailAllowList: '邮件地址白名单',
@@ -46,6 +49,9 @@ const messages = defineMessages({
     enableMailVerify: 'Enable Mail Verify',
     enableMailVerifyDesc: 'Send address must be an address in the system with a balance and can send mail normally.',
     verifyMailSender: 'Verify Mail Sender',
+    fallbackEmailSenders: 'Fallback email senders',
+    fallbackEmailSendersDesc: 'Tried in order when the address above fails to send. Must use a domain of this site; press Enter to add.',
+    fallbackEmailSendersInvalid: 'Invalid fallback sender address: {items}',
     enableMailAllowList: 'Enable Mail Address Allow List',
     enableMailAllowListDesc: 'Only emails from these domains can register (manually enterable).',
     mailAllowList: 'Mail Address Allow List',
@@ -66,6 +72,7 @@ type UserSettings = {
   enable: boolean
   enableMailVerify: boolean
   verifyMailSender: string
+  fallbackEmailSenders: string[]
   enableMailAllowList: boolean
   mailAllowList: string[]
   maxAddressCount: number | null
@@ -77,6 +84,7 @@ const DEFAULTS: UserSettings = {
   enable: false,
   enableMailVerify: false,
   verifyMailSender: '',
+  fallbackEmailSenders: [],
   enableMailAllowList: false,
   mailAllowList: COMMON_MAIL,
   maxAddressCount: 5,
@@ -93,6 +101,9 @@ async function loadUserSettings(): Promise<UserSettings> {
   }
   return merged
 }
+
+// Same rule as the worker, which also checks that the domain belongs to this site.
+const isValidSender = (value: string) => /^[^\s@<>,;:"]+@[^\s@<>,;:"]+$/.test(value)
 
 const isValidRegex = (value: string) => {
   try {
@@ -113,8 +124,14 @@ export default function UserSettingsPage() {
     !!draft && (draft.maxAddressCount === null || !Number.isInteger(draft.maxAddressCount) || draft.maxAddressCount < 0)
   const regexInvalid = !!draft && draft.enableEmailCheckRegex && !!draft.emailCheckRegex && !isValidRegex(draft.emailCheckRegex)
 
+  const invalidSenders = draft?.fallbackEmailSenders.filter((sender) => !isValidSender(sender)) ?? []
+
   const save = async () => {
     if (!draft) return
+    if (invalidSenders.length > 0) {
+      toast.error(t('fallbackEmailSendersInvalid', { items: invalidSenders.join(', ') }))
+      return
+    }
     if (maxCountInvalid) {
       toast.error(t('maxAddressCountInvalid'))
       return
@@ -161,16 +178,34 @@ export default function UserSettingsPage() {
                 onCheckedChange={(enableMailVerify) => update({ enableMailVerify })}
               />
               {draft.enableMailVerify && (
-                <Field>
-                  <FieldLabel htmlFor="verify-mail-sender">{t('verifyMailSender')}</FieldLabel>
-                  <Input
-                    id="verify-mail-sender"
-                    type="email"
-                    placeholder={t('verifyMailSender')}
-                    value={draft.verifyMailSender}
-                    onChange={(e) => update({ verifyMailSender: e.target.value })}
-                  />
-                </Field>
+                <>
+                  <Field>
+                    <FieldLabel htmlFor="verify-mail-sender">{t('verifyMailSender')}</FieldLabel>
+                    <Input
+                      id="verify-mail-sender"
+                      type="email"
+                      placeholder={t('verifyMailSender')}
+                      value={draft.verifyMailSender}
+                      onChange={(e) => update({ verifyMailSender: e.target.value })}
+                    />
+                  </Field>
+                  <Field data-invalid={invalidSenders.length > 0 || undefined}>
+                    <FieldLabel htmlFor="fallback-email-senders">{t('fallbackEmailSenders')}</FieldLabel>
+                    <StringListInput
+                      id="fallback-email-senders"
+                      value={draft.fallbackEmailSenders}
+                      onChange={(fallbackEmailSenders) => update({ fallbackEmailSenders })}
+                      placeholder={t('fallbackEmailSenders')}
+                      invalidItems={invalidSenders}
+                      aria-invalid={invalidSenders.length > 0 || undefined}
+                    />
+                    {invalidSenders.length > 0 ? (
+                      <FieldError>{t('fallbackEmailSendersInvalid', { items: invalidSenders.join(', ') })}</FieldError>
+                    ) : (
+                      <FieldDescription>{t('fallbackEmailSendersDesc')}</FieldDescription>
+                    )}
+                  </Field>
+                </>
               )}
               <FieldSeparator />
               <SwitchField

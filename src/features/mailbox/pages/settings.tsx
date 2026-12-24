@@ -17,8 +17,10 @@ import { hashPassword } from '@/lib/crypto'
 import { errorMessage } from '@/lib/format'
 import { queryClient } from '@/lib/query-client'
 import { leaveAddress } from '@/lib/session'
+import { forgetWebPush, hasWebPush } from '@/lib/web-push'
 import { useApp } from '@/store/app'
 import { useAuth } from '@/store/auth'
+import { WebPushSetting } from '../components/web-push-setting'
 import { defineMessages, useT } from '@/i18n'
 
 const messages = defineMessages({
@@ -49,6 +51,7 @@ const messages = defineMessages({
     logoutMailbox: '退出邮箱登录',
     logoutMailboxDesc: '凭证仍保存在本地邮箱列表中，可随时切换回来。',
     logoutConfirm: '确定要退出当前邮箱地址的登录吗？',
+    logoutStopsPush: '此设备上这个邮箱的新邮件通知也会一起关闭。',
     danger: '危险操作',
     deleteMailbox: '删除邮箱',
     deleteMailboxDesc: '删除当前邮箱地址及其所有邮件，不会删除你的用户账号。',
@@ -81,6 +84,7 @@ const messages = defineMessages({
     logoutMailbox: 'Log out of mailbox',
     logoutMailboxDesc: 'The credential stays in your local mailbox list so you can switch back.',
     logoutConfirm: 'Log out of the current address?',
+    logoutStopsPush: 'Its new mail notifications on this device are turned off too.',
     danger: 'Danger zone',
     deleteMailbox: 'Delete mailbox',
     deleteMailboxDesc: 'Deletes this address and all of its mails. Your user account is not affected.',
@@ -190,7 +194,8 @@ export default function AddressSettingsPage() {
   }
 
   const logout = async () => {
-    if (!(await confirm({ title: t('logoutConfirm'), confirmText: t('logoutMailbox') }))) return
+    const description = hasWebPush(address) ? t('logoutStopsPush') : undefined
+    if (!(await confirm({ title: t('logoutConfirm'), description, confirmText: t('logoutMailbox') }))) return
     leaveAddress()
     navigate('/')
   }
@@ -201,6 +206,7 @@ export default function AddressSettingsPage() {
       await api.delete('/api/delete_address')
       const { jwt, localAddressCache, setLocalAddressCache } = useAuth.getState()
       setLocalAddressCache(localAddressCache.filter((x) => x !== jwt))
+      forgetWebPush(address)
       leaveAddress()
       toast.success(t('deleted'))
       navigate('/')
@@ -255,6 +261,7 @@ export default function AddressSettingsPage() {
             }
           />
         )}
+        <WebPushSetting />
         <ActionItem
           icon={<LogOutIcon />}
           title={t('logoutMailbox')}

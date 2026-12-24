@@ -16,6 +16,7 @@ import { CurrentAddressCredentialDialog } from '@/components/common/address-cred
 import { FullScreenFallback, RouteFallback } from '@/components/common/route-fallback'
 import { Button } from '@/components/ui/button'
 import { SidebarGroup, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar'
+import { useWebPushSync } from '@/hooks/use-web-push-sync'
 import { loadAddressSettings } from '@/lib/api'
 import { useApp } from '@/store/app'
 import { useAuth } from '@/store/auth'
@@ -85,6 +86,7 @@ export default function MailboxLayout() {
     loadAddressSettings().catch(() => undefined)
     // reload whenever the address credential changes
   }, [jwt])
+  useWebPushSync()
 
   if (!fetched) return <FullScreenFallback />
   if (!address) return <MailboxLanding />

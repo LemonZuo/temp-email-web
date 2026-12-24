@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { SearchIcon, XIcon } from 'lucide-react'
 import { toast } from 'sonner'
@@ -12,6 +12,7 @@ import { api, type ListResponse, type SimpleListResponse } from '@/lib/api'
 import { errorMessage } from '@/lib/format'
 import { buildForwardDraft, buildReplyDraft } from '@/lib/mail-actions'
 import type { MailAttachment, RawMail } from '@/lib/mail-parser'
+import { switchToMailOwner } from '@/lib/session'
 import { useApp } from '@/store/app'
 import { useCompose } from '@/store/compose'
 import { usePrefs } from '@/store/prefs'
@@ -24,6 +25,7 @@ const messages = defineMessages({
     mailId: '邮件 ID',
     showAll: '显示全部邮件',
     saveToS3Success: '已保存到 S3',
+    switchedToOwner: '这封邮件属于 {address}，已切换到该邮箱',
     emptyTitle: '收件箱是空的',
     emptyDesc: '把上方的地址填到需要接收邮件的地方，新邮件会自动出现在这里',
   },
@@ -33,6 +35,7 @@ const messages = defineMessages({
     mailId: 'Mail ID',
     showAll: 'Show all mails',
     saveToS3Success: 'Saved to S3',
+    switchedToOwner: 'This mail belongs to {address}; switched to that mailbox',
     emptyTitle: 'Your inbox is empty',
     emptyDesc: 'Use the address above anywhere you need to receive mail — new mails show up here',
   },
@@ -62,6 +65,14 @@ export default function InboxPage() {
   const showTotal = usePrefs((s) => s.inboxShowTotal)
   const mailId = searchParams.get('mail_id') || ''
   const [mailIdInput, setMailIdInput] = useState(mailId)
+
+  useEffect(() => {
+    if (!mailId) return
+    switchToMailOwner(mailId).then(
+      (owner) => owner && toast.info(t('switchedToOwner', { address: owner })),
+      (error) => toast.error(errorMessage(error)),
+    )
+  }, [mailId, t])
 
   const fetchMails = async (limit: number, offset: number): Promise<ListResponse<RawMail> | SimpleListResponse<RawMail>> => {
     if (mailId) {

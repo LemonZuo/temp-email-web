@@ -92,6 +92,8 @@ Worker → *Deployments* 里选旧版本回滚，立即生效；也可以对旧�
 - **自定义域名**：Worker → *Settings* → *Domains & Routes* → *Add* → *Custom domain*。
 - **打开站点**：首页应显示后端配置的站点标题和邮箱域名。加载失败基本都是 `VITE_API_BASE` 没配好。
 - **后端 `FRONTEND_URL`**：改成前端地址，Webhook 推送里的邮件链接用的就是它。
+- **新邮件通知**（可选）：后端设置 `ENABLE_WEB_PUSH = true`、`VAPID_PUBLIC_KEY`、`VAPID_PRIVATE_KEY`、`VAPID_SUBJECT`，并把数据库升级到
+  `v0.0.13`。密钥用 `npx web-push generate-vapid-keys` 生成，更换后已开启的设备要重新开启。前端必须是 HTTPS。
 - **Turnstile**：后端开启了人机验证的话，要把前端域名加到 Turnstile 的域名列表。
 - **OAuth2**：回调地址是 `https://<前端域名>/user/oauth2/callback`，管理后台的 *OAuth2* 设置和服务商那边都要改。
 - **Telegram 小程序**：需要单独构建，部署到另一个 Worker，再把地址填到管理后台的 *Telegram* 设置：

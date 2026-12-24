@@ -24,6 +24,7 @@ import { api, type ListResponse } from '@/lib/api'
 import { decodeAddressToken, isPasswordLoginToken } from '@/lib/address-token'
 import { errorMessage } from '@/lib/format'
 import { leaveAddress, switchAddress } from '@/lib/session'
+import { disableWebPushOnLeave } from '@/lib/web-push'
 import { useApp, useFlags } from '@/store/app'
 import { useAuth } from '@/store/auth'
 import { TelegramAddressPanel } from '@/features/telegram/telegram-address-panel'
@@ -227,6 +228,7 @@ export function AddressSwitcher() {
                             aria-label={t('removeLocal')}
                             onClick={(e) => {
                               e.stopPropagation()
+                              disableWebPushOnLeave({ address: r.address, jwt: r.token })
                               setLocalAddressCache(localAddressCache.filter((x) => x !== r.token))
                               toast.success(t('removed'))
                             }}

@@ -49,6 +49,8 @@ export type OpenSettings = {
   smtpImapProxyConfig: SmtpImapProxyConfig
   statusUrl: string
   enableGlobalTurnstileCheck: boolean
+  /** VAPID public key; empty when the worker has Web Push turned off */
+  webPushPublicKey: string
 }
 
 /** `/api/settings` — current address. */
@@ -137,6 +139,7 @@ export const DEFAULT_OPEN_SETTINGS: OpenSettings = {
   },
   statusUrl: '',
   enableGlobalTurnstileCheck: false,
+  webPushPublicKey: '',
 }
 
 export const DEFAULT_USER_SETTINGS: UserSettings = {
